@@ -1,53 +1,201 @@
---- v3_old.html	2026-12-30 06:58:52.819223779 +0000
-+++ /mnt/user-data/outputs/btc_trading_assistant_v3.html	2026-12-30 06:58:52.831332077 +0000
-@@ -82,10 +82,12 @@
-  let err;
-  for(const h of HOSTS[mk]){try{
-   const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
--  const r=await fetch(h+path,{signal:c.signal}).finally(()=>clearTimeout(t));
--  if(r.status===429||r.status===418){blockedUntil=Date.now()+1000*(+r.headers.get('Retry-After')||60);throw Error('Vượt giới hạn API')}
--  if(!r.ok)throw Error('HTTP '+r.status);
--  return await r.json();
-+  try{
-+   const r=await fetch(h+path,{signal:c.signal});
-+   if(r.status===429||r.status===418){blockedUntil=Date.now()+1000*(+r.headers.get('Retry-After')||60);throw Error('Vượt giới hạn API')}
-+   if(!r.ok)throw Error('HTTP '+r.status);
-+   return await r.json();
-+  }finally{clearTimeout(t)}
-  }catch(e){err=e;if(Date.now()<blockedUntil)break}}
-  throw err;
- }
-@@ -94,7 +96,9 @@
-  try{localStorage.setItem('btcv3',JSON.stringify({mk,tf}))}catch(e){}
-  $('chartStatus').textContent='Đang lấy dữ liệu từ Binance…';
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BTC Trading Assistant V3</title>
+<style>
+:root{--bg:#0b1020;--panel:#121a2d;--muted:#91a0ba;--text:#edf2ff;--line:#26334d;--green:#20c997;--red:#ff657a;--yellow:#f4c95d;--blue:#72a7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:auto;padding:18px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:21px;margin:0}small,.muted{color:var(--muted)}button,select{background:#1c2942;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px}
+button{cursor:pointer}button.primary{background:#2456a6;border-color:#3978d9}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.k{font-size:12px;color:var(--muted)}.v{font-size:21px;font-weight:700;margin-top:6px}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.layout{display:grid;grid-template-columns:1.7fr 1fr;gap:12px}.panel h2{font-size:15px;margin:0 0 12px}
+canvas{width:100%;height:340px;display:block}
+.level{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);gap:8px}
+.tag{padding:4px 7px;border-radius:6px;background:#20304c;font-size:11px;color:#c6d7f5}
+.signal{font-size:17px;font-weight:700;margin:5px 0 9px}
+ul{padding-left:18px;margin:8px 0;color:#d7e0f2}li{margin:6px 0}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.notice{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+.status{font-size:12px;color:var(--muted);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px}td{padding:7px;border-bottom:1px solid var(--line)}
+@media(max-width:760px){main{padding:12px}.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}.v{font-size:18px}canvas{height:280px}}
+.scroll{overflow-x:auto}.panel{min-width:0}main{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+</style>
+</head>
+<body><main>
+<header><div><h1>₿ BTC Trading Assistant V3</h1><small>Phân tích kỹ thuật BTC/USDT · dữ liệu Binance công khai, chỉ phân tích nến đã đóng</small></div>
+<div class="controls"><select id="mk"><option value="spot">Spot</option><option value="fut">Futures USDⓈ-M</option></select><select id="tf"><option value="1h">1 giờ</option><option value="1d">1 ngày</option><option value="4h">4 giờ</option><option value="1w">1 tuần</option></select><button class="primary" id="refresh">↻ Cập nhật</button></div></header>
+<div class="grid">
+<div class="card"><div class="k">Giá BTC hiện tại</div><div class="v" id="price">—</div><div class="k" id="change">Đang tải…</div></div>
+<div class="card"><div class="k">RSI (14)</div><div class="v" id="rsi">—</div><div class="k" id="rsiText">—</div></div>
+<div class="card"><div class="k">EMA 20 / EMA 50</div><div class="v" id="ema">—</div><div class="k" id="trend">—</div></div>
+<div class="card"><div class="k">Khối lượng 24h</div><div class="v" id="volume">—</div><div class="k">BTC</div></div>
+</div>
+<section class="panel" style="margin-bottom:12px"><h2>Đa khung thời gian</h2><div class="scroll"><table id="mtf"></table></div><div id="conflict" class="notice"></div></section>
+<div class="layout">
+<section class="panel"><h2>Nến, EMA 20/50/100/200, Bollinger, Volume</h2><canvas id="chart" width="1000" height="420"></canvas><div class="status" id="chartStatus">Đang tải dữ liệu nến…</div></section>
+<aside class="panel"><h2>Vùng hỗ trợ / kháng cự</h2><div id="levels"><div class="muted">Đang tính toán…</div></div></aside>
+</div>
+<div class="layout" style="margin-top:12px">
+<section class="panel"><h2>Hai lớp phân tích (thử nghiệm)</h2><div id="layers">—</div></section>
+<section class="panel"><h2>Chỉ báo trong bối cảnh hiện tại</h2><ul id="explain"></ul></section>
+</div>
+<section class="panel" style="margin-top:12px"><h2>Nhật ký tín hiệu (Spot, từ 01/01/2027)</h2><div id="logStatus" class="notice"></div><button id="csv">Xuất CSV</button><div class="scroll"><table id="evalT"></table></div><div class="scroll"><table id="logT"></table></div></section>
+<section class="panel" style="margin-top:12px"><button id="diag">Kiểm tra dữ liệu Binance</button><pre id="diagOut" style="white-space:pre-wrap"></pre></section>
+<p class="notice">Lưu ý: Đây là công cụ hỗ trợ phân tích theo quy tắc kỹ thuật đơn giản, không dự đoán chắc chắn và không tự đặt lệnh. Các mức hỗ trợ/kháng cự được ước tính từ pivot gần đây nên có thể thay đổi theo khung thời gian. Không dùng tín hiệu này làm căn cứ duy nhất để giao dịch; hãy tự kiểm tra thanh khoản, tin tức và quản trị rủi ro.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id), fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2}), pct=n=>(n>=0?'+':'')+n.toFixed(2)+'%';
+const TFS=['1w','1d','4h','1h'];
+const HOSTS={spot:['https://data-api.binance.vision/api/v3','https://api.binance.com/api/v3'],fut:['https://fapi.binance.com/fapi/v1']};
+let view=null, seq=0, blockedUntil=0;
+// ---- Chỉ báo (null = chưa đủ dữ liệu) ----
+const sma=(a,p)=>a.map((_,i)=>i<p-1?null:a.slice(i-p+1,i+1).reduce((x,y)=>x+y,0)/p);
+function smooth(a,p,k){const o=Array(a.length).fill(null);if(a.length<p)return o;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p;o[p-1]=v;for(let i=p;i<a.length;i++)o[i]=v+=k*(a[i]-v);return o}
+const ema=(a,p)=>smooth(a,p,2/(p+1)), rma=(a,p)=>smooth(a,p,1/p);
+function rsi(c,p=14){const d=c.slice(1).map((v,i)=>v-c[i]),g=rma(d.map(x=>Math.max(x,0)),p),l=rma(d.map(x=>Math.max(-x,0)),p);return [null,...g.map((x,i)=>x===null?null:x+l[i]===0?50:100*x/(x+l[i]))]}
+function macd(c){const f=ema(c,12),s=ema(c,26),m=c.map((_,i)=>s[i]===null?null:f[i]-s[i]),sig=[...Array(25).fill(null),...ema(m.slice(25),9)];return {m,sig:sig.slice(0,c.length)}}
+const atr=(k,p=14)=>rma(k.map((x,i)=>i?Math.max(x.h-x.l,Math.abs(x.h-k[i-1].c),Math.abs(x.l-k[i-1].c)):x.h-x.l),p);
+function bb(c,p=20){const m=sma(c,p),sd=m.map((v,i)=>v===null?null:Math.sqrt(c.slice(i-p+1,i+1).reduce((t,x)=>t+(x-v)**2,0)/p));return {m,up:m.map((v,i)=>v===null?null:v+2*sd[i]),lo:m.map((v,i)=>v===null?null:v-2*sd[i])}}
+function calc(k){const c=k.map(x=>x.c),mc=macd(c);return {k,c,dmi:adx(k),e20:ema(c,20),e50:ema(c,50),e100:ema(c,100),e200:ema(c,200),rsi:rsi(c),m:mc.m,sig:mc.sig,atr:atr(k),bb:bb(c),vs:sma(k.map(x=>x.v),20)}}
+function adx(k,p=14){const up=[],dn=[],tr=[];for(let i=1;i<k.length;i++){const u=k[i].h-k[i-1].h,w=k[i-1].l-k[i].l;up.push(u>w&&u>0?u:0);dn.push(w>u&&w>0?w:0);tr.push(Math.max(k[i].h-k[i].l,Math.abs(k[i].h-k[i-1].c),Math.abs(k[i].l-k[i-1].c)))}
+ const T=rma(tr,p),U=rma(up,p),D=rma(dn,p),P=T.map((t,i)=>t?100*U[i]/t:0),M=T.map((t,i)=>t?100*D[i]/t:0),dx=P.map((x,i)=>x+M[i]?100*Math.abs(x-M[i])/(x+M[i]):0),A=rma(dx.slice(p-1),p);
+ return {adx:[...Array(p).fill(null),...A],p:[null,...P],m:[null,...M]}}
+// Cấu trúc: 2 đỉnh và 2 đáy gần nhất đã xác nhận (trễ 3 nến) trong 120 nến
+function structure(k,i){const H=[],L=[];for(let j=i-3;j>=3&&j>i-120&&(H.length<2||L.length<2);j--){const n=[-3,-2,-1,1,2,3].map(o=>k[j+o]);if(H.length<2&&n.every(x=>k[j].h>x.h))H.push(k[j].h);if(L.length<2&&n.every(x=>k[j].l<x.l))L.push(k[j].l)}
+ if(H.length<2||L.length<2)return 0;return H[0]>H[1]&&L[0]>L[1]?1:H[0]<H[1]&&L[0]<L[1]?-1:0}
+// 3 phiếu: độ dốc EMA50 (chuẩn hoá theo ATR), ADX/DMI, cấu trúc. Cần 2 phiếu cùng chiều
+function regime(d,i=d.k.length-1){const a=d.atr[i],e=d.e50[i],e0=d.e50[i-10],x=d.dmi.adx[i];if(!a||e===null||e0==null||x===null)return {name:'Thiếu dữ liệu'};
+ const sl=(e-e0)/a,vs=sl>0.5?1:sl<-0.5?-1:0,vd=x>=22?Math.sign(d.dmi.p[i]-d.dmi.m[i]):0,st=structure(d.k,i),sum=vs+vd+st;
+ return {name:sum>=2?'Tăng':sum<=-2?'Giảm':'Đi ngang',sl,adx:x,st,sum}}
+function trend(d){return regime(d).name}
+function emaRule(d){const c=d.c.at(-1),a=d.e50.at(-1),b=d.e200.at(-1);if(a===null||b===null)return 'Thiếu dữ liệu';return c>a&&a>b?'Tăng':c<a&&a<b?'Giảm':'Đi ngang'}
+// Pivot 2 nến mỗi bên: chỉ xác nhận sau khi 2 nến bên phải đã đóng
+function pivots(k){const o=[];for(let i=2;i<k.length-2;i++){const n=[k[i-2],k[i-1],k[i+1],k[i+2]];if(n.every(x=>k[i].h>x.h))o.push({p:k[i].h,type:'R'});if(n.every(x=>k[i].l<x.l))o.push({p:k[i].l,type:'S'})}return o}
+// ---- API ----
+async function get(mk,path){
+ if(Date.now()<blockedUntil)throw Error('Binance đang giới hạn, chờ '+Math.ceil((blockedUntil-Date.now())/1000)+' giây');
+ let err;
+ for(const h of HOSTS[mk]){try{
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
   try{
--  const [time,tk,...kl]=await Promise.all([get(mk,'/time'),get(mk,'/ticker/24hr?symbol=BTCUSDT'),...TFS.map(t=>get(mk,`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`))]);
-+  const time=await get(mk,'/time');
-+  if(!Number.isFinite(time.serverTime))throw Error('Giờ máy chủ không hợp lệ');
-+  const [tk,...kl]=await Promise.all([get(mk,'/ticker/24hr?symbol=BTCUSDT'),...TFS.map(t=>get(mk,`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`))]);
-   if(id!==seq)return; // bỏ kết quả cũ khi người dùng vừa đổi lựa chọn
-   const all={};TFS.forEach((t,i)=>all[t]=calc(kl[i].filter(x=>x[6]<time.serverTime).map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}))));
-   view=all[tf];analyze(tk,all,tf);draw();
-@@ -152,7 +156,12 @@
-  $('layers').innerHTML=row('A · Cảnh báo sớm 1D / 4H',A.join(' / '))+'<p class="notice">Khả năng hình thành xu hướng. ĐỘ TIN CẬY THẤP, nhiều nhiễu.</p>'+row('B · Ứng viên xác nhận 1D / 4H',B.join(' / '))+row('Đa khung (theo lớp B)',verdict(...B))+'<p class="notice">Chưa chứng minh phân biệt được hồi kỹ thuật với đảo chiều. Không phải khuyến nghị mua bán.</p>'}
- const toK=(r,now)=>r.filter(x=>x[6]<now).map(x=>({t:x[0],e:x[0]+(x[6]-x[0]+1),o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
- const readLog=()=>{const x=localStorage.getItem('btcv3log');return x?JSON.parse(x):{ver:VER,last:0,rows:[],gaps:[]}};
--async function updateLog(){
-+// Gộp: bản ghi đã lưu luôn thắng; chỉ thêm bản ghi mới và kết quả còn thiếu
-+function mergeLog(old,neu){const m=new Map(old.rows.map(r=>[r.t,r]));
-+ for(const r of neu.rows){const o=m.get(r.t);if(!o)m.set(r.t,r);else o.out={...r.out,...o.out}}
-+ return {...old,last:Math.max(old.last,neu.last),rows:[...m.values()].sort((a,b)=>a.t-b.t),gaps:[...new Set([...old.gaps,...neu.gaps].map(g=>JSON.stringify(g)))].map(g=>JSON.parse(g))}}
-+const updateLog=()=>globalThis.navigator?.locks?navigator.locks.request('btcv3log',updateLogOnce):updateLogOnce();
-+async function updateLogOnce(){
-  if(logging)return;logging=true;
-  try{
-   const now=(await get('spot','/time')).serverTime;
-@@ -169,7 +178,7 @@
-   let budget=30;
-   for(const row of L.rows)for(const hr of [24,72,168]){const at=row.t+hr*H1;if(row.out[hr]||at>now||budget<1)continue;budget--;
-    const k=await get('spot',`/klines?symbol=BTCUSDT&interval=1h&startTime=${at-H1}&limit=1`);if(k[0]&&k[0][0]===at-H1&&k[0][6]<now)row.out[hr]=+k[0][4]}
--  localStorage.setItem('btcv3log',JSON.stringify(L));showLog(L,'');
-+  const M=mergeLog(readLog(),L);localStorage.setItem('btcv3log',JSON.stringify(M));showLog(M,'');
-  }catch(e){$('logStatus').textContent='LỖI nhật ký: '+e.message}finally{logging=false}
- }
- function showLog(L,msg){
+   const r=await fetch(h+path,{signal:c.signal});
+   if(r.status===429||r.status===418){blockedUntil=Date.now()+1000*(+r.headers.get('Retry-After')||60);throw Error('Vượt giới hạn API')}
+   if(!r.ok)throw Error('HTTP '+r.status);
+   return await r.json();
+  }finally{clearTimeout(t)}
+ }catch(e){err=e;if(Date.now()<blockedUntil)break}}
+ throw err;
+}
+async function load(){
+ const id=++seq,mk=$('mk').value,tf=$('tf').value;
+ try{localStorage.setItem('btcv3',JSON.stringify({mk,tf}))}catch(e){}
+ $('chartStatus').textContent='Đang lấy dữ liệu từ Binance…';
+ try{
+  const time=await get(mk,'/time');
+  if(!Number.isFinite(time.serverTime))throw Error('Giờ máy chủ không hợp lệ');
+  const [tk,...kl]=await Promise.all([get(mk,'/ticker/24hr?symbol=BTCUSDT'),...TFS.map(t=>get(mk,`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`))]);
+  if(id!==seq)return; // bỏ kết quả cũ khi người dùng vừa đổi lựa chọn
+  const all={};TFS.forEach((t,i)=>all[t]=calc(kl[i].filter(x=>x[6]<time.serverTime).map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}))));
+  view=all[tf];analyze(tk,all,tf);draw();
+  $('chartStatus').textContent=`${mk==='spot'?'Spot':'Futures'} · nến đóng cuối mở lúc ${new Date(view.k.at(-1).t).toLocaleString('vi-VN')} · cập nhật ${new Date().toLocaleTimeString('vi-VN')}`;
+ }catch(e){if(id===seq)$('chartStatus').textContent=`LỖI: ${e.message}. ${view?'Số liệu đang hiển thị là CŨ, có thể không khớp lựa chọn mới.':'Kiểm tra mạng rồi bấm Cập nhật.'}`}
+}
+function analyze(tk,all,tf){
+ const d=view,L=a=>a.at(-1),last=L(d.c),price=+tk.lastPrice,r=L(d.rsi),a=L(d.atr),vr=L(d.k).v/L(d.vs),h=L(d.m)-L(d.sig),f=v=>v===null?'—':fmt(v);
+ $('price').textContent='$'+fmt(price);$('change').textContent=pct(+tk.priceChangePercent)+' trong 24h';$('change').className='k '+(+tk.priceChangePercent>=0?'green':'red');
+ $('rsi').textContent=r.toFixed(1);$('rsiText').textContent=r>70?'Quá mua':r<30?'Quá bán':'Trung tính';
+ $('ema').textContent=f(L(d.e20))+' / '+f(L(d.e50));$('trend').textContent=trend(d);$('volume').textContent=fmt(+tk.volume);
+ $('mtf').innerHTML='<tr><td>Khung</td><td>Xu hướng</td><td>RSI</td><td>MACD</td><td>EMA200</td></tr>'+TFS.map(t=>{const x=all[t],q=trend(x);return `<tr><td>${t.toUpperCase()}</td><td class="${q==='Tăng'?'green':q==='Giảm'?'red':'yellow'}">${q}</td><td>${L(x.rsi).toFixed(0)}</td><td>${L(x.m)>L(x.sig)?'trên':'dưới'} tín hiệu</td><td>${f(L(x.e200))}</td></tr>`}).join('');
+ const ts=TFS.map(t=>trend(all[t])),clash=ts.includes('Tăng')&&ts.includes('Giảm');
+ $('conflict').textContent=clash?'⚠ Các khung xung đột (có khung tăng, có khung giảm): nên đứng ngoài hoặc chờ đồng thuận.':'Không có khung nào ngược chiều trực tiếp.';
+ const t=trend(d),bw=(L(d.bb.up)-L(d.bb.lo))/L(d.bb.m)*100;
+ $('explain').innerHTML=[
+  `<b>Trạng thái ${({'Tăng':'Uptrend','Giảm':'Downtrend','Đi ngang':'Sideway'})[t]||t}:</b> ADX ${regime(d).adx?.toFixed(1)}, dốc EMA50 ${regime(d).sl?.toFixed(2)} ATR/10 nến, cấu trúc ${['LH/LL','không rõ','HH/HL'][regime(d).st+1]}.`,
+  `<b>EMA:</b> giá đóng ${f(last)}, EMA100 ${f(L(d.e100))}, EMA200 ${f(L(d.e200))}. Xu hướng khung này: ${t}.`,
+  `<b>RSI ${r.toFixed(1)}:</b> ${r>70?'đà mạnh nhưng dễ đuổi giá':r<30?'bán mạnh, chưa phải xác nhận đảo chiều':r>50?'nghiêng về bên mua':'nghiêng về bên bán'}.`,
+  `<b>MACD:</b> histogram ${h.toFixed(1)}, động lượng ${h>0?'nghiêng tăng':'nghiêng giảm'}.`,
+  `<b>ATR:</b> ${fmt(a)} (${(a/last*100).toFixed(2)}% giá). SL hẹp hơn mức này dễ bị quét do nhiễu.`,
+  `<b>Bollinger:</b> ${f(L(d.bb.lo))} – ${f(L(d.bb.up))}, độ rộng ${bw.toFixed(1)}%. ${last>L(d.bb.up)?'Giá đóng trên dải trên.':last<L(d.bb.lo)?'Giá đóng dưới dải dưới.':'Giá trong dải.'}`,
+  `<b>Volume:</b> bằng ${vr.toFixed(2)} lần SMA20, ${vr>1.5?'tham gia cao':vr<0.7?'tham gia yếu, breakout kém tin cậy':'mức bình thường'}.`
+ ].map(x=>'<li>'+x+'</li>').join('');
+ const piv=pivots(d.k.slice(-200)),sup=piv.filter(x=>x.type==='S'&&x.p<price).sort((x,y)=>y.p-x.p).slice(0,3),res=piv.filter(x=>x.type==='R'&&x.p>price).sort((x,y)=>x.p-y.p).slice(0,3);
+ const row=(x,n,c)=>`<div class="level"><span class="${c}">${n} · $${fmt(x.p)}</span><span class="tag">${(Math.abs(price-x.p)/price*100).toFixed(2)}%</span></div>`;
+ $('levels').innerHTML=(res.slice().reverse().map(x=>row(x,'R','red')).join('')+sup.map(x=>row(x,'S','green')).join(''))||'<div class="level">Chưa xác định rõ</div>';
+ layers(all);
+}
+
+function draw(){
+ if(!view)return;
+ const c=$('chart'),W=c.clientWidth,H=c.clientHeight,q=window.devicePixelRatio||1,x2=c.getContext('2d');c.width=W*q;c.height=H*q;x2.scale(q,q);
+ const n=W<500?60:120,o=Math.max(0,view.k.length-n),k=view.k.slice(o),
+ lo=Math.min(...k.map(x=>x.l)),hi=Math.max(...k.map(x=>x.h)),vm=Math.max(...k.map(x=>x.v)),
+ step=(W-55)/k.length,x=i=>i*step+step/2,y=v=>10+(hi-v)/(hi-lo||1)*(H-80);
+ x2.font='11px sans-serif';
+ for(let i=0;i<5;i++){const v=hi-(hi-lo)*i/4;x2.fillStyle='#91a0ba';x2.fillText(Math.round(v),W-50,y(v)+4);x2.fillStyle='#26334d';x2.fillRect(0,y(v),W-55,1)}
+ k.forEach((d,i)=>{x2.fillStyle=d.c>=d.o?'#20c997':'#ff657a';x2.fillRect(x(i),y(d.h),1,y(d.l)-y(d.h));x2.fillRect(x(i)-step*.35,y(Math.max(d.o,d.c)),step*.7,Math.max(1,Math.abs(y(d.o)-y(d.c))));x2.globalAlpha=.4;x2.fillRect(x(i)-step*.35,H-d.v/vm*50,step*.7,d.v/vm*50);x2.globalAlpha=1});
+ x2.save();x2.beginPath();x2.rect(0,0,W-55,H-60);x2.clip();
+ [['e20','#72a7ff'],['e50','#f4c95d'],['e100','#c792ea'],['e200','#ffffff'],['up','#5b6b8c'],['lo','#5b6b8c']].forEach(([key,col])=>{const a=(view[key]||view.bb[key]).slice(o);x2.strokeStyle=col;x2.beginPath();let on=false;a.forEach((v,i)=>{if(v===null)return;on?x2.lineTo(x(i),y(v)):x2.moveTo(x(i),y(v));on=true});x2.stroke()});
+ x2.restore();
+ [['EMA20','#72a7ff'],['50','#f4c95d'],['100','#c792ea'],['200','#ffffff']].forEach(([t,col],i)=>{x2.fillStyle=col;x2.fillText(t,4+i*44,10)});
+}
+
+// ---- V3: tham số ĐÓNG BĂNG cho giai đoạn kiểm định từ 2027 ----
+const VER='v3.0 A=EMA50/200; B=slope0.5,ADX22,2of3', H1=3600000, H4=4*H1;
+let LOG_START=Date.UTC(2027,0,1), logging=false;
+const NAME={'Tăng':'Uptrend','Giảm':'Downtrend','Đi ngang':'Sideway'};
+const layerA=(d,i)=>i<299?'Chưa xác định':NAME[emaRule({c:[d.c[i]],e50:[d.e50[i]],e200:[d.e200[i]]})]||'Chưa xác định';
+const layerB=(d,i)=>i<299?'Chưa xác định':NAME[regime(d,i).name]||'Chưa xác định';
+function verdict(d,h){if(d==='Chưa xác định'||h==='Chưa xác định')return 'CHƯA XÁC ĐỊNH';if(d==='Sideway')return '1D đi ngang – chưa kết luận';if(h==='Sideway')return '4H đi ngang – chưa kết luận';return d===h?'1D và 4H cùng hướng':'XUNG ĐỘT – CHƯA KẾT LUẬN'}
+function layers(all){const n=t=>all[t].k.length-1,A=['1d','4h'].map(t=>layerA(all[t],n(t))),B=['1d','4h'].map(t=>layerB(all[t],n(t)));
+ const row=(a,b)=>`<div class="level"><span>${a}</span><b>${b}</b></div>`;
+ $('layers').innerHTML=row('A · Cảnh báo sớm 1D / 4H',A.join(' / '))+'<p class="notice">Khả năng hình thành xu hướng. ĐỘ TIN CẬY THẤP, nhiều nhiễu.</p>'+row('B · Ứng viên xác nhận 1D / 4H',B.join(' / '))+row('Đa khung (theo lớp B)',verdict(...B))+'<p class="notice">Chưa chứng minh phân biệt được hồi kỹ thuật với đảo chiều. Không phải khuyến nghị mua bán.</p>'}
+const toK=(r,now)=>r.filter(x=>x[6]<now).map(x=>({t:x[0],e:x[0]+(x[6]-x[0]+1),o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
+const readLog=()=>{const x=localStorage.getItem('btcv3log');return x?JSON.parse(x):{ver:VER,last:0,rows:[],gaps:[]}};
+// Gộp: bản ghi đã lưu luôn thắng; chỉ thêm bản ghi mới và kết quả còn thiếu
+function mergeLog(old,neu){const m=new Map(old.rows.map(r=>[r.t,r]));
+ for(const r of neu.rows){const o=m.get(r.t);if(!o)m.set(r.t,r);else o.out={...r.out,...o.out}}
+ return {...old,last:Math.max(old.last,neu.last),rows:[...m.values()].sort((a,b)=>a.t-b.t),gaps:[...new Set([...old.gaps,...neu.gaps].map(g=>JSON.stringify(g)))].map(g=>JSON.parse(g))}}
+const updateLog=()=>globalThis.navigator?.locks?navigator.locks.request('btcv3log',updateLogOnce):updateLogOnce();
+async function updateLogOnce(){
+ if(logging)return;logging=true;
+ try{
+  const now=(await get('spot','/time')).serverTime;
+  if(now<LOG_START+H4){showLog(readLog(),'Chưa đến thời điểm ghi. Chưa lưu tín hiệu nào.');return}
+  const [r4,r1]=await Promise.all(['4h','1d'].map(t=>get('spot',`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`)));
+  const h=calc(toK(r4,now)),d=calc(toK(r1,now)),L=readLog();let j=-1;
+  const from=Math.max(L.last,LOG_START), first=h.k[299]?.e;
+  if(first>from+H4)L.gaps.push([from,first]);
+  h.k.forEach((x,i)=>{while(j+1<d.k.length&&d.k[j+1].e<=x.e)j++;
+   if(i<299||j<0||x.e<=L.last||x.e<LOG_START)return;
+   const s=[layerA(d,j),layerB(d,j),layerA(h,i),layerB(h,i)],p=L.rows.at(-1);
+   if(!p||s.join()!==p.s.join())L.rows.push({t:x.e,price:x.c,s,verdict:verdict(s[1],s[3]),mode:now-x.e<H1?'trực tiếp':'ghi bù',out:{}});
+   L.last=x.e});
+  let budget=30;
+  for(const row of L.rows)for(const hr of [24,72,168]){const at=row.t+hr*H1;if(row.out[hr]||at>now||budget<1)continue;budget--;
+   const k=await get('spot',`/klines?symbol=BTCUSDT&interval=1h&startTime=${at-H1}&limit=1`);if(k[0]&&k[0][0]===at-H1&&k[0][6]<now)row.out[hr]=+k[0][4]}
+  const M=mergeLog(readLog(),L);localStorage.setItem('btcv3log',JSON.stringify(M));showLog(M,'');
+ }catch(e){$('logStatus').textContent='LỖI nhật ký: '+e.message}finally{logging=false}
+}
+function showLog(L,msg){
+ $('logStatus').textContent=`${msg} ${L.rows.length} lần đổi trạng thái. ${VER}. Chỉ cập nhật khi app đang mở; phần vắng mặt được "ghi bù" từ nến đã đóng.${L.gaps.length?' CẢNH BÁO: có khoảng trống không ghi bù được.':''}`;
+ const score=(n,hr)=>{let ok=0,all=0;L.rows.forEach((r,i)=>{const v=r.s[n],dir=v==='Uptrend'?1:v==='Downtrend'?-1:0;if(!dir||(i&&L.rows[i-1].s[n]===v)||!r.out[hr])return;all++;if((r.out[hr]-r.price)*dir>0)ok++});return all?`${Math.round(100*ok/all)}% (n=${all})`:'—'};
+ $('evalT').innerHTML='<tr><td>Đúng hướng</td><td>24h</td><td>72h</td><td>7 ngày</td></tr>'+['A 1D','B 1D','A 4H','B 4H'].map((t,n)=>`<tr><td>${t}</td>${[24,72,168].map(h=>`<td>${score(n,h)}</td>`).join('')}</tr>`).join('');
+ $('logT').innerHTML=L.rows.slice(-20).reverse().map(r=>`<tr><td>${new Date(r.t).toLocaleString('vi-VN')} (${r.mode})<br>$${fmt(r.price)} · ${r.verdict}<br>A ${r.s[0]}/${r.s[2]} · B ${r.s[1]}/${r.s[3]}<br>24h/72h/7d: ${[24,72,168].map(h=>r.out[h]?pct(100*(r.out[h]/r.price-1)):'chờ').join(' / ')}</td></tr>`).join('');
+}
+$('csv').onclick=()=>{const L=readLog(),head='time_utc,price,A_1d,B_1d,A_4h,B_4h,verdict,mode,p24h,p72h,p7d,version';
+ const body=L.rows.map(r=>[new Date(r.t).toISOString(),r.price,...r.s,r.verdict,r.mode,...[24,72,168].map(h=>r.out[h]||''),`"${L.ver}"`].join(','));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[head,...body].join('\n')],{type:'text/csv'}));a.download='btc_signal_log.csv';a.click()};
+try{const p=JSON.parse(localStorage.getItem('btcv3'));if(p){$('mk').value=p.mk;$('tf').value=p.tf}}catch(e){}
+$('diag').onclick=async()=>{const mk=$('mk').value,o=$('diagOut');o.textContent='Đang kiểm tra…';try{
+ const t0=Date.now(),time=await get(mk,'/time'),t1=Date.now(),out=[`Độ trễ: ${t1-t0} ms`,`Đồng hồ máy lệch server: ${Math.round((t0+t1)/2-time.serverTime)} ms`];
+ for(const tf of TFS){const r=await get(mk,`/klines?symbol=BTCUSDT&interval=${tf}&limit=1000`),c=r.filter(x=>x[6]<time.serverTime),step=c[1][0]-c[0][0],gaps=c.filter((x,i)=>i&&x[0]-c[i-1][0]!==step).length;
+  out.push(`${tf}: ${c.length} nến đóng, loại ${r.length-c.length} nến đang chạy, ${gaps} lỗ hổng, đóng cuối ${new Date(c.at(-1)[6]).toLocaleString('vi-VN')}`)}
+ o.textContent=out.join('\n')}catch(e){o.textContent='LỖI: '+e.message}};
+$('refresh').onclick=load;$('tf').onchange=load;$('mk').onchange=load;window.onresize=draw;
+setInterval(()=>{if(!document.hidden){load();updateLog()}},60000);load();updateLog();
+</script></body></html>
