@@ -1,0 +1,53 @@
+--- v3_old.html	2026-12-30 06:58:52.819223779 +0000
++++ /mnt/user-data/outputs/btc_trading_assistant_v3.html	2026-12-30 06:58:52.831332077 +0000
+@@ -82,10 +82,12 @@
+  let err;
+  for(const h of HOSTS[mk]){try{
+   const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
+-  const r=await fetch(h+path,{signal:c.signal}).finally(()=>clearTimeout(t));
+-  if(r.status===429||r.status===418){blockedUntil=Date.now()+1000*(+r.headers.get('Retry-After')||60);throw Error('Vượt giới hạn API')}
+-  if(!r.ok)throw Error('HTTP '+r.status);
+-  return await r.json();
++  try{
++   const r=await fetch(h+path,{signal:c.signal});
++   if(r.status===429||r.status===418){blockedUntil=Date.now()+1000*(+r.headers.get('Retry-After')||60);throw Error('Vượt giới hạn API')}
++   if(!r.ok)throw Error('HTTP '+r.status);
++   return await r.json();
++  }finally{clearTimeout(t)}
+  }catch(e){err=e;if(Date.now()<blockedUntil)break}}
+  throw err;
+ }
+@@ -94,7 +96,9 @@
+  try{localStorage.setItem('btcv3',JSON.stringify({mk,tf}))}catch(e){}
+  $('chartStatus').textContent='Đang lấy dữ liệu từ Binance…';
+  try{
+-  const [time,tk,...kl]=await Promise.all([get(mk,'/time'),get(mk,'/ticker/24hr?symbol=BTCUSDT'),...TFS.map(t=>get(mk,`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`))]);
++  const time=await get(mk,'/time');
++  if(!Number.isFinite(time.serverTime))throw Error('Giờ máy chủ không hợp lệ');
++  const [tk,...kl]=await Promise.all([get(mk,'/ticker/24hr?symbol=BTCUSDT'),...TFS.map(t=>get(mk,`/klines?symbol=BTCUSDT&interval=${t}&limit=1000`))]);
+   if(id!==seq)return; // bỏ kết quả cũ khi người dùng vừa đổi lựa chọn
+   const all={};TFS.forEach((t,i)=>all[t]=calc(kl[i].filter(x=>x[6]<time.serverTime).map(x=>({t:x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}))));
+   view=all[tf];analyze(tk,all,tf);draw();
+@@ -152,7 +156,12 @@
+  $('layers').innerHTML=row('A · Cảnh báo sớm 1D / 4H',A.join(' / '))+'<p class="notice">Khả năng hình thành xu hướng. ĐỘ TIN CẬY THẤP, nhiều nhiễu.</p>'+row('B · Ứng viên xác nhận 1D / 4H',B.join(' / '))+row('Đa khung (theo lớp B)',verdict(...B))+'<p class="notice">Chưa chứng minh phân biệt được hồi kỹ thuật với đảo chiều. Không phải khuyến nghị mua bán.</p>'}
+ const toK=(r,now)=>r.filter(x=>x[6]<now).map(x=>({t:x[0],e:x[0]+(x[6]-x[0]+1),o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
+ const readLog=()=>{const x=localStorage.getItem('btcv3log');return x?JSON.parse(x):{ver:VER,last:0,rows:[],gaps:[]}};
+-async function updateLog(){
++// Gộp: bản ghi đã lưu luôn thắng; chỉ thêm bản ghi mới và kết quả còn thiếu
++function mergeLog(old,neu){const m=new Map(old.rows.map(r=>[r.t,r]));
++ for(const r of neu.rows){const o=m.get(r.t);if(!o)m.set(r.t,r);else o.out={...r.out,...o.out}}
++ return {...old,last:Math.max(old.last,neu.last),rows:[...m.values()].sort((a,b)=>a.t-b.t),gaps:[...new Set([...old.gaps,...neu.gaps].map(g=>JSON.stringify(g)))].map(g=>JSON.parse(g))}}
++const updateLog=()=>globalThis.navigator?.locks?navigator.locks.request('btcv3log',updateLogOnce):updateLogOnce();
++async function updateLogOnce(){
+  if(logging)return;logging=true;
+  try{
+   const now=(await get('spot','/time')).serverTime;
+@@ -169,7 +178,7 @@
+   let budget=30;
+   for(const row of L.rows)for(const hr of [24,72,168]){const at=row.t+hr*H1;if(row.out[hr]||at>now||budget<1)continue;budget--;
+    const k=await get('spot',`/klines?symbol=BTCUSDT&interval=1h&startTime=${at-H1}&limit=1`);if(k[0]&&k[0][0]===at-H1&&k[0][6]<now)row.out[hr]=+k[0][4]}
+-  localStorage.setItem('btcv3log',JSON.stringify(L));showLog(L,'');
++  const M=mergeLog(readLog(),L);localStorage.setItem('btcv3log',JSON.stringify(M));showLog(M,'');
+  }catch(e){$('logStatus').textContent='LỖI nhật ký: '+e.message}finally{logging=false}
+ }
+ function showLog(L,msg){
