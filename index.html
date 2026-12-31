@@ -475,7 +475,18 @@ for(const id of ['mode','capital','riskPct','leverage','marginMode','feePct','sl
  $(id).addEventListener('change',()=>{saveSettings();if(id==='mode'){restoreBacktest();if(state.market)renderAnalysis();}});
 }
 $('refresh').addEventListener('click',refresh);
-$('analyze').addEventListener('click',()=>{restoreBacktest();renderAnalysis();});
+
+$('analyze').addEventListener('click',async()=>{
+  restoreBacktest();
+
+  if(!state.market || Date.now()-state.market.loadedAt>300000){
+    await refresh();
+    return;
+  }
+
+  renderAnalysis();
+});
+
 $('backtest').addEventListener('click',backtest);
 restoreBacktest();
 </script>
