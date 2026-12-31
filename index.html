@@ -1,11 +1,10 @@
-
 <!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101722">
-<title>BTC AI Quant V4</title>
+<title>BTC AI Quant V4.1</title>
 <style>
 :root{
  color-scheme:dark;
@@ -16,7 +15,7 @@
 }
 *{box-sizing:border-box}
 body{
- margin:0 auto;max-width:900px;padding:14px 13px 40px;
+ margin:0 auto;max-width:950px;padding:14px 13px 40px;
  background:var(--bg);color:var(--text);
  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
 }
@@ -76,6 +75,7 @@ th{color:var(--muted);font-weight:600}
 details summary{cursor:pointer;font-weight:650;margin-bottom:10px}
 .table-wrap{overflow-x:auto}
 .section-title{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.metric-small{font-size:21px;font-weight:800}
 @media(max-width:560px){
  body{padding-left:10px;padding-right:10px}
  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -85,8 +85,8 @@ details summary{cursor:pointer;font-weight:650;margin-bottom:10px}
 <body>
 
 <header>
- <h1>BTC AI Quant V4</h1>
- <div class="sub">Rule-Based Futures Research Tool · Không đặt lệnh · Không cần API key</div>
+ <h1>BTC AI Quant V4.1</h1>
+ <div class="sub">Rule-Based Futures Research Tool · Shadow Trading · Không đặt lệnh thật · Không cần API key</div>
 </header>
 
 <section class="panel">
@@ -118,11 +118,73 @@ details summary{cursor:pointer;font-weight:650;margin-bottom:10px}
  </div>
  <p class="note">
   Không có thiết lập vốn, đòn bẩy hay ký quỹ.
-  Phí và trượt giá được dùng dưới dạng giả định cố định trong Backtest.
+  Phí và trượt giá được dùng dưới dạng giả định cố định trong Backtest và Shadow Trading.
  </p>
 </section>
 
 <div id="analysis"></div>
+
+<!-- VALIDATION LAB -->
+<section class="panel" id="validationLab">
+ <div class="section-title">
+  <h2>Validation Lab · Shadow Trading</h2>
+  <span class="pill">Không đặt lệnh thật</span>
+ </div>
+
+ <p class="note">
+  Ghi nhận tín hiệu theo thời gian thực. Tín hiệu được ghi nhận tại nến đã đóng,
+  lệnh giả lập vào tại giá mở cửa nến kế tiếp. Không phụ thuộc trạng thái OOS
+  đã đạt hay chưa.
+ </p>
+
+ <div class="grid" id="labMetrics">
+  <div class="tile"><small>Tín hiệu Shadow</small><b>—</b></div>
+  <div class="tile"><small>Lệnh đã đóng</small><b>—</b></div>
+  <div class="tile"><small>Expectancy</small><b>—</b></div>
+  <div class="tile"><small>Profit Factor</small><b>—</b></div>
+  <div class="tile"><small>Win rate</small><b>—</b></div>
+  <div class="tile"><small>Max Drawdown</small><b>—</b></div>
+  <div class="tile"><small>Đang chờ / đang chạy</small><b>—</b></div>
+  <div class="tile"><small>Near-miss</small><b>—</b></div>
+ </div>
+
+ <div class="row" style="margin-top:10px">
+  <button id="exportLab">Xuất CSV nhật ký</button>
+ </div>
+
+ <h2 style="margin-top:16px">So sánh LONG / SHORT</h2>
+ <div class="table-wrap">
+  <table id="sideStats">
+   <tr>
+    <th>Hướng</th><th>Lệnh</th><th>Win rate</th>
+    <th>Expectancy</th><th>PF</th>
+   </tr>
+  </table>
+ </div>
+
+ <h2 style="margin-top:16px">Nhật ký Shadow gần nhất</h2>
+ <div class="table-wrap">
+  <table id="shadowTable">
+   <tr>
+    <th>Thời gian</th><th>Hướng</th><th>Giá vào</th>
+    <th>Trạng thái</th><th>Kết quả R</th>
+   </tr>
+  </table>
+ </div>
+
+ <h2 style="margin-top:16px">Near-miss · Tín hiệu gần đạt chuẩn</h2>
+ <div class="table-wrap">
+  <table id="nearMissTable">
+   <tr>
+    <th>Thời gian</th><th>Hướng</th><th>Điểm</th><th>Điều kiện còn thiếu</th>
+   </tr>
+  </table>
+ </div>
+
+ <p class="note" id="labStatus">
+  Nhật ký được lưu trong bộ nhớ trình duyệt này.
+ </p>
+</section>
 
 <section class="panel">
  <h2>Backtest & kiểm định</h2>
@@ -135,13 +197,15 @@ details summary{cursor:pointer;font-weight:650;margin-bottom:10px}
  <h2>Giới hạn và cách đọc kết quả</h2>
  <ul class="note">
   <li>NO TRADE là kết quả hợp lệ; hệ thống không ép tạo tín hiệu.</li>
+  <li>Shadow Trading là giả lập, không phải giao dịch thật.</li>
   <li>Chỉ dùng nến đã đóng; khung lớn phải đóng trước thời điểm đánh giá.</li>
-  <li>Backtest giả định khớp lệnh tại nến kế tiếp.</li>
+  <li>Shadow vào lệnh tại giá mở cửa nến sau tín hiệu.</li>
+  <li>Backtest giả định khớp lệnh theo OHLC nến.</li>
   <li>Không mô phỏng độ sâu sổ lệnh, partial fills hay spread động.</li>
   <li>Nếu TP và SL cùng chạm trong một nến, ưu tiên kết quả bất lợi.</li>
   <li>OOS không được dùng để chọn tham số.</li>
-  <li>Backtest không chứng minh lợi nhuận tương lai.</li>
-  <li>Cần paper-trading trước khi cân nhắc giao dịch thật.</li>
+  <li>Forward Shadow lưu trên trình duyệt hiện tại; xóa dữ liệu trình duyệt có thể làm mất nhật ký.</li>
+  <li>Backtest và Shadow không chứng minh lợi nhuận tương lai.</li>
  </ul>
 </section>
 
@@ -162,7 +226,6 @@ const MS={
  '1w':604800000
 };
 
-// Giả định chi phí cố định, không phải báo giá phí cá nhân.
 const COSTS={
  fee:0.0005,
  slip:0.0002
@@ -202,6 +265,114 @@ let state={
 function setStatus(s){$('status').textContent=s;}
 function progress(v){
  $('progress').style.width=Math.max(0,Math.min(100,v))+'%';
+}
+
+/* ===========================
+   LƯU TRỮ VALIDATION LAB
+=========================== */
+
+const LAB_KEY='btc_ai_quant_v41_validation_lab';
+
+function emptyLab(){
+ return{
+  schema:1,
+  signals:[],
+  nearMiss:[]
+ };
+}
+
+function loadLab(){
+ try{
+  const x=JSON.parse(localStorage.getItem(LAB_KEY)||'null');
+
+  if(
+   x&&x.schema===1&&
+   Array.isArray(x.signals)&&
+   Array.isArray(x.nearMiss)
+  ){
+   return x;
+  }
+ }catch(e){}
+
+ return emptyLab();
+}
+
+let lab=loadLab();
+
+function saveLab(){
+ try{
+  lab.signals=lab.signals.slice(-1200);
+  lab.nearMiss=lab.nearMiss.slice(-1200);
+  localStorage.setItem(LAB_KEY,JSON.stringify(lab));
+ }catch(e){
+  $('labStatus').textContent=
+   'Không thể lưu nhật ký. Bộ nhớ trình duyệt có thể đã đầy hoặc bị chặn.';
+ }
+}
+
+function labId(mode,time,side){
+ return `${mode}_${time}_${side}`;
+}
+
+function hasLabSignal(id){
+ return lab.signals.some(x=>x.id===id);
+}
+
+function hasNearMiss(id){
+ return lab.nearMiss.some(x=>x.id===id);
+}
+
+function recordShadowSignal(mode,b,c){
+ const id=labId(mode,b.closeTime,c.d);
+
+ if(hasLabSignal(id))return;
+
+ lab.signals.push({
+  id,
+  mode,
+  side:c.d,
+  signalTime:b.closeTime,
+  signalPrice:b.c,
+  level:c.level,
+  sl:c.sl,
+  atr:c.atr,
+  score:c.score,
+  trigger:c.trigger,
+  status:'PENDING',
+  createdAt:Date.now(),
+  entry:null,
+  tp1:null,
+  tp2:null,
+  risk:null,
+  pnl:null,
+  r:null,
+  exitTime:null,
+  exitPrice:null,
+  barsHeld:0,
+  lastBarTime:null,
+  fundingCursor:null,
+  remaining:1,
+  stop:null,
+  rawPnl:0,
+  riskDen:null
+ });
+}
+
+function recordNearMiss(mode,b,c,threshold,reason){
+ const id=labId(mode,b.closeTime,c.d);
+
+ if(hasNearMiss(id)||hasLabSignal(id))return;
+
+ lab.nearMiss.push({
+  id,mode,side:c.d,
+  time:b.closeTime,
+  price:b.c,
+  score:c.score,
+  threshold,
+  trigger:c.trigger||'Chưa có',
+  reason,
+  createdAt:Date.now()
+ });
 }
 
 /* ===========================
@@ -406,7 +577,6 @@ function indicators(k){
  const piv=Array(n).fill(null);
  let highs=[],lows=[];
 
- // Pivot chỉ xác nhận sau 3 nến bên phải.
  for(let i=6;i<n;i++){
   const j=i-3;
   let hi=true,lo=true;
@@ -576,25 +746,442 @@ function fundingAt(F,t){
  return lo?F[lo-1]:null;
 }
 
+function fundingPasses(F,t,d){
+ const f=fundingAt(F,t);
+ const rate=f?f.rate:0;
+ return d*rate<=.0005;
+}
+
 function signal(S,i,threshold,F){
  const a=checklist(S,i,1);
  const b=checklist(S,i,-1);
  const m=S.main.k[i];
 
- const valid=x=>{
-  if(!x||!x.req||x.score<threshold)return false;
-
-  const f=fundingAt(F,m.closeTime);
-  const rate=f?f.rate:0;
-
-  if(x.d*rate>.0005)return false;
-
-  return true;
- };
-
- const A=valid(a),B=valid(b);
+ const A=!!a&&a.req&&a.score>=threshold&&fundingPasses(F,m.closeTime,1);
+ const B=!!b&&b.req&&b.score>=threshold&&fundingPasses(F,m.closeTime,-1);
 
  return A===B?null:(A?a:b);
+}
+
+/* ===========================
+   SHADOW TRADING
+=========================== */
+
+function shadowClosePart(x,rawPrice,fraction){
+ const d=x.side;
+ const fill=rawPrice*(1-d*COSTS.slip);
+
+ x.rawPnl+=fraction*(
+  d*(fill-x.entry)-COSTS.fee*fill
+ );
+
+ x.remaining-=fraction;
+}
+
+function finishShadow(x,b,rawPrice,reason){
+ if(x.remaining>0)
+  shadowClosePart(x,rawPrice,x.remaining);
+
+ x.remaining=0;
+ x.pnl=x.rawPnl;
+ x.r=x.riskDen>0?x.pnl/x.riskDen:null;
+ x.exitTime=b.closeTime;
+ x.exitPrice=rawPrice;
+ x.exitReason=reason;
+ x.status='CLOSED';
+}
+
+function startShadow(x,b){
+ const d=x.side;
+ const entry=b.o*(1+d*COSTS.slip);
+ const R=d*(entry-x.sl);
+
+ if(!(R>0)||!Number.isFinite(R)){
+  x.status='INVALID';
+  x.invalidReason='SL không hợp lệ tại giá mở cửa nến kế tiếp';
+  return;
+ }
+
+ x.entry=entry;
+ x.risk=R;
+ x.tp1=entry+d*1.5*R;
+ x.tp2=entry+d*3*R;
+ x.stop=x.sl;
+ x.riskDen=
+  R+COSTS.fee*(entry+x.sl)+COSTS.slip*(entry+x.sl);
+
+ if(!(x.riskDen>0)){
+  x.status='INVALID';
+  x.invalidReason='Mẫu số R không hợp lệ';
+  return;
+ }
+
+ x.rawPnl=-COSTS.fee*entry;
+ x.remaining=1;
+ x.barsHeld=0;
+ x.lastBarTime=null;
+ x.fundingCursor=b.t-1;
+ x.entryTime=b.t;
+ x.status='ACTIVE';
+}
+
+function advanceOneShadowBar(x,b,F){
+ if(x.status!=='ACTIVE')return;
+
+ const d=x.side;
+
+ // Funding được tính theo các mốc funding đã công bố.
+ for(const f of F){
+  if(
+   f.time>x.fundingCursor&&
+   f.time<=b.closeTime&&
+   f.time>=x.entryTime&&
+   x.remaining>0
+  ){
+   x.rawPnl-=x.remaining*d*f.rate*x.entry;
+   x.fundingCursor=f.time;
+  }
+ }
+
+ const hit=level=>d>0?b.l<=level:b.h>=level;
+ const reached=level=>d>0?b.h>=level:b.l<=level;
+
+ // Nếu SL và TP cùng chạm, ưu tiên kết quả bất lợi.
+ if(hit(x.stop)){
+  const raw=d>0?Math.min(x.stop,b.o):Math.max(x.stop,b.o);
+  finishShadow(x,b,raw,'SL/BE');
+  return;
+ }
+
+ if(x.remaining>.999&&reached(x.tp1)){
+  shadowClosePart(x,x.tp1,.5);
+  x.stop=x.entry;
+
+  // Nếu BE bị chạm trong cùng nến, đóng phần còn lại.
+  if(hit(x.stop)){
+   finishShadow(x,b,x.stop,'BE sau TP1');
+   return;
+  }
+ }
+
+ if(x.remaining<.999&&reached(x.tp2)){
+  finishShadow(x,b,x.tp2,'TP2');
+  return;
+ }
+
+ x.barsHeld++;
+
+ const horizon=MODES[x.mode].horizon;
+
+ if(x.barsHeld>=horizon){
+  finishShadow(x,b,b.c,'Hết thời hạn');
+  return;
+ }
+
+ x.lastBarTime=b.t;
+}
+
+function advanceShadow(mode,D,S){
+ const bars=S.main.k;
+ const F=D.fundingHistory||[];
+ let changed=false;
+
+ for(const x of lab.signals){
+  if(x.mode!==mode)continue;
+
+  if(x.status==='PENDING'){
+   const next=bars.find(b=>b.t>x.signalTime);
+
+   if(next){
+    startShadow(x,next);
+
+    if(x.status==='ACTIVE'){
+     advanceOneShadowBar(x,next,F);
+     changed=true;
+    }
+   }else if(D.serverNow>x.signalTime+2*MS[S.cfg.main]){
+    x.status='EXPIRED';
+    x.invalidReason='Không có nến kế tiếp trong thời hạn chờ';
+    changed=true;
+   }
+
+  }else if(x.status==='ACTIVE'){
+   const start=x.lastBarTime;
+
+   for(const b of bars){
+    if(b.t<=start)continue;
+    if(x.status!=='ACTIVE')break;
+
+    advanceOneShadowBar(x,b,F);
+    changed=true;
+   }
+  }
+ }
+
+ return changed;
+}
+
+function recordCurrentCandidates(mode,D,S,threshold){
+ const i=S.main.k.length-1;
+ const b=S.main.k[i];
+
+ const long=checklist(S,i,1);
+ const short=checklist(S,i,-1);
+ const selected=signal(S,i,threshold,D.fundingHistory||[]);
+
+ if(selected){
+  recordShadowSignal(mode,b,selected);
+ }
+
+ for(const c of [long,short]){
+  if(!c)continue;
+
+  const valid=
+   c.req&&
+   c.score>=threshold&&
+   fundingPasses(D.fundingHistory||[],b.closeTime,c.d);
+
+  if(valid)continue;
+
+  if(c.score>=threshold-1&&(c.trigger||c.near)){
+   const missing=[];
+
+   if(c.score<threshold)missing.push('Checklist');
+   if(!c.near)missing.push('Điểm vào');
+   if(!c.slOK)missing.push('Khoảng SL');
+   if(!fundingPasses(D.fundingHistory||[],b.closeTime,c.d))
+    missing.push('Funding');
+
+   if(long&&short&&
+      long.req&&short.req&&
+      long.score>=threshold&&short.score>=threshold){
+    missing.push('Hai hướng đồng thời đạt');
+   }
+
+   recordNearMiss(
+    mode,b,c,threshold,
+    missing.join(', ')||'Điều kiện khác'
+   );
+  }
+ }
+}
+
+function updateForwardValidation(D,mode){
+ const C=MODES[mode];
+
+ const err=
+  validateBars(D.klines[C.main],C.main,D.serverNow)||
+  validateBars(D.klines[C.higher],C.higher,D.serverNow);
+
+ if(err)return;
+
+ const S={
+  cfg:C,
+  main:indicators(D.klines[C.main]),
+  higher:indicators(D.klines[C.higher])
+ };
+
+ const threshold=
+  state.lastBacktest?.mode===mode
+   ?state.lastBacktest.threshold
+   :7;
+
+ advanceShadow(mode,D,S);
+ recordCurrentCandidates(mode,D,S,threshold);
+
+ saveLab();
+ renderValidationLab();
+}
+
+/* ===========================
+   THỐNG KÊ SHADOW
+=========================== */
+
+function labStats(items){
+ const done=items.filter(x=>x.status==='CLOSED'&&Number.isFinite(x.r));
+ const n=done.length;
+
+ if(!n){
+  return{
+   n:0,win:null,expectancy:null,pf:null,dd:null,net:0
+  };
+ }
+
+ let sum=0,peak=0,dd=0,gain=0,loss=0,wins=0;
+
+ for(const x of done){
+  sum+=x.r;
+  peak=Math.max(peak,sum);
+  dd=Math.max(dd,peak-sum);
+
+  if(x.r>0){gain+=x.r;wins++;}
+  else loss-=x.r;
+ }
+
+ return{
+  n,
+  win:100*wins/n,
+  expectancy:sum/n,
+  pf:loss?gain/loss:(gain?Infinity:null),
+  dd,
+  net:sum
+ };
+}
+
+function renderValidationLab(){
+ const mode=$('mode').value;
+ const signals=lab.signals.filter(x=>x.mode===mode);
+ const near=lab.nearMiss.filter(x=>x.mode===mode);
+ const completed=signals.filter(x=>x.status==='CLOSED');
+ const pending=signals.filter(x=>x.status==='PENDING');
+ const active=signals.filter(x=>x.status==='ACTIVE');
+ const s=labStats(signals);
+
+ const metrics=[
+  ['Tín hiệu Shadow',signals.length],
+  ['Lệnh đã đóng',s.n],
+  ['Expectancy',s.expectancy===null?'—':fmt(s.expectancy)+'R'],
+  ['Profit Factor',fmt(s.pf)],
+  ['Win rate',s.win===null?'—':fmt(s.win)+'%'],
+  ['Max Drawdown',s.dd===null?'—':fmt(s.dd)+'R'],
+  ['Đang chờ / đang chạy',pending.length+' / '+active.length],
+  ['Near-miss',near.length]
+ ];
+
+ $('labMetrics').innerHTML=metrics.map((x,i)=>`
+  <div class="tile">
+   <small>${x[0]}</small>
+   <b class="${i===2&&s.expectancy!==null?(s.expectancy>0?'good':'bad'):''}">
+    ${x[1]}
+   </b>
+  </div>
+ `).join('');
+
+ const sideRows=[1,-1].map(d=>{
+  const q=labStats(signals.filter(x=>x.side===d));
+
+  return `<tr>
+   <td class="${d>0?'good':'bad'}">${d>0?'LONG':'SHORT'}</td>
+   <td>${q.n}</td>
+   <td>${q.win===null?'—':fmt(q.win)+'%'}</td>
+   <td>${q.expectancy===null?'—':fmt(q.expectancy)+'R'}</td>
+   <td>${fmt(q.pf)}</td>
+  </tr>`;
+ }).join('');
+
+ $('sideStats').innerHTML=`
+  <tr>
+   <th>Hướng</th><th>Lệnh</th><th>Win rate</th>
+   <th>Expectancy</th><th>PF</th>
+  </tr>
+  ${sideRows}
+ `;
+
+ const recent=[...signals]
+  .sort((a,b)=>b.signalTime-a.signalTime)
+  .slice(0,15);
+
+ $('shadowTable').innerHTML=`
+  <tr>
+   <th>Thời gian</th><th>Hướng</th><th>Giá vào</th>
+   <th>Trạng thái</th><th>Kết quả R</th>
+  </tr>
+  ${recent.length?recent.map(x=>`
+   <tr>
+    <td>${new Date(x.signalTime).toLocaleString('vi-VN')}</td>
+    <td class="${x.side>0?'good':'bad'}">${x.side>0?'LONG':'SHORT'}</td>
+    <td>${fmt(x.entry,1)}</td>
+    <td>${
+     x.status==='PENDING'?'Đang chờ':
+     x.status==='ACTIVE'?'Đang chạy':
+     x.status==='CLOSED'?'Đã đóng':
+     x.status==='INVALID'?'Không hợp lệ':'Hết hạn'
+    }</td>
+    <td class="${x.r>0?'good':x.r<0?'bad':''}">
+     ${x.r===null?'—':fmt(x.r)+'R'}
+    </td>
+   </tr>
+  `).join(''):'<tr><td colspan="5">Chưa có tín hiệu Shadow.</td></tr>'}
+ `;
+
+ const recentNear=[...near]
+  .sort((a,b)=>b.time-a.time)
+  .slice(0,10);
+
+ $('nearMissTable').innerHTML=`
+  <tr>
+   <th>Thời gian</th><th>Hướng</th><th>Điểm</th>
+   <th>Điều kiện còn thiếu</th>
+  </tr>
+  ${recentNear.length?recentNear.map(x=>`
+   <tr>
+    <td>${new Date(x.time).toLocaleString('vi-VN')}</td>
+    <td class="${x.side>0?'good':'bad'}">${x.side>0?'LONG':'SHORT'}</td>
+    <td>${x.score}/10</td>
+    <td>${x.reason}</td>
+   </tr>
+  `).join(''):'<tr><td colspan="4">Chưa có tín hiệu gần đạt chuẩn.</td></tr>'}
+ `;
+
+ $('labStatus').textContent=
+  `Đang xem ${mode.toUpperCase()}. `+
+  `Tổng nhật ký: ${signals.length} tín hiệu; `+
+  `${completed.length} lệnh đã đóng; `+
+  `${pending.length} đang chờ; ${active.length} đang chạy. `+
+  `Dữ liệu lưu cục bộ trên trình duyệt này.`;
+}
+
+function exportLabCSV(){
+ const rows=[[
+  'mode','id','type','side','signal_time',
+  'signal_price','entry','SL','TP1','TP2',
+  'status','exit_time','exit_price','exit_reason',
+  'R','score','trigger','reason'
+ ]];
+
+ for(const x of lab.signals){
+  rows.push([
+   x.mode,x.id,'SHADOW',
+   x.side>0?'LONG':'SHORT',
+   new Date(x.signalTime).toISOString(),
+   x.signalPrice,x.entry,x.sl,x.tp1,x.tp2,
+   x.status,
+   x.exitTime?new Date(x.exitTime).toISOString():'',
+   x.exitPrice,x.exitReason||'',
+   x.r,x.score,x.trigger,''
+  ]);
+ }
+
+ for(const x of lab.nearMiss){
+  rows.push([
+   x.mode,x.id,'NEAR_MISS',
+   x.side>0?'LONG':'SHORT',
+   new Date(x.time).toISOString(),
+   x.price,'','','','',
+   'NOT_EXECUTED','','','',
+   '',x.score,x.trigger,x.reason
+  ]);
+ }
+
+ const csv=rows.map(row=>row.map(v=>{
+  const s=String(v??'');
+  return '"'+s.replace(/"/g,'""')+'"';
+ }).join(',')).join('\r\n');
+
+ const blob=new Blob(['\ufeff'+csv],{
+  type:'text/csv;charset=utf-8'
+ });
+
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+
+ a.href=url;
+ a.download='BTC_AI_Quant_V41_Validation.csv';
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+
+ URL.revokeObjectURL(url);
 }
 
 /* ===========================
@@ -619,7 +1206,6 @@ function buildSupportResistance(D,S,price){
 
  const start=Math.max(3,bars.length-300);
 
- // Chỉ lấy swing đã có đủ 3 nến xác nhận bên phải.
  for(let i=start;i<bars.length-3;i++){
   let high=true,low=true;
 
@@ -633,7 +1219,6 @@ function buildSupportResistance(D,S,price){
   if(low)add(bars[i].l,'S','Swing Low',2.5);
  }
 
- // Daily levels: dùng nến ngày đã đóng.
  const pd=daily[daily.length-1];
 
  if(pd){
@@ -649,7 +1234,6 @@ function buildSupportResistance(D,S,price){
   add(P-(pd.h-pd.l),'S','Daily S2',2);
  }
 
- // Weekly levels: dùng nến tuần đã đóng.
  const pw=weekly[weekly.length-1];
 
  if(pw){
@@ -687,7 +1271,6 @@ function buildSupportResistance(D,S,price){
      b.h<=level+tolerance*2&&
      b.c<level;
 
-   // Tối thiểu 5 nến giữa hai lần đếm.
    if(touched&&i-lastTouch>=6){
     count++;
     lastTouch=i;
@@ -763,8 +1346,8 @@ function renderSupportResistance(sr,price){
    <td class="${type==='S'?'good':'bad'}">
     <b>${type==='S'?'Hỗ trợ':'Kháng cự'}</b>
    </td>
-   <td><b>${fmt(x.price,1)}</b></td>
-   <td>${x.strength}<br><small>${x.touches} lần phản ứng</small></td>
+   <td><b>${fmt(x.price,1)}</b><br><small>${x.sources.join(', ')}</small></td>
+   <td>${x.strength}<br><small>${x.touches} lần phản ứng độc lập</small></td>
    <td>${fmt(x.distance,1)} USD<br><small>${fmt(x.percent,2)}%</small></td>
   </tr>`;
  };
@@ -788,16 +1371,12 @@ function renderSupportResistance(sr,price){
   <div class="table-wrap" style="margin-top:10px">
    <table>
     <tr>
-     <th>Loại</th>
-     <th>Giá</th>
-     <th>Độ mạnh</th>
-     <th>Khoảng cách</th>
+     <th>Loại</th><th>Giá / Nguồn</th>
+     <th>Độ mạnh</th><th>Khoảng cách</th>
     </tr>
     ${row(sr.resistances[0],'R')}
     ${row(sr.resistances[1],'R')}
-    <tr>
-     <td colspan="4" class="blue"><b>GIÁ HIỆN TẠI: ${fmt(price,1)}</b></td>
-    </tr>
+    <tr><td colspan="4" class="blue"><b>GIÁ HIỆN TẠI: ${fmt(price,1)}</b></td></tr>
     ${row(sr.supports[0],'S')}
     ${row(sr.supports[1],'S')}
    </table>
@@ -933,17 +1512,16 @@ function renderZoneQuality(q){
   <div class="table-wrap">
    <table>
     <tr>
-     <th>Loại vùng</th>
-     <th>Lần chạm</th>
-     <th>Phản ứng đạt tiêu chí</th>
-     <th>Tỷ lệ</th>
+     <th>Loại vùng</th><th>Lần chạm</th>
+     <th>Phản ứng đạt tiêu chí</th><th>Tỷ lệ</th>
     </tr>
     ${row('Hỗ trợ',q.supportTouches,q.supportWins,q.supportRate)}
     ${row('Kháng cự',q.resistanceTouches,q.resistanceWins,q.resistanceRate)}
    </table>
   </div>
   <p class="note">
-   Mẫu kiểm định: Swing High/Low được xác nhận, sau đó tìm lần giá quay lại vùng.
+   Swing High/Low được xác nhận sau 3 nến bên phải.
+   Sau đó tìm lần giá quay lại vùng trong 30 nến.
    Phản ứng đạt tiêu chí khi giá đi thuận ít nhất 0,75 ATR trong 5 nến,
    trước khi đóng cửa xuyên vùng 0,5 ATR.
    Chỉ số mang tính mô tả lịch sử, không phải xác suất giao dịch.
@@ -970,7 +1548,7 @@ function makeTrade(S,i,s,F,cost){
 
  const tp1=entry+d*1.5*R;
  const tp2=entry+d*3*R;
- const breakEven=entry*(1+d*(2*cost.fee+cost.slip));
+ const breakEven=entry;
 
  const riskDen=
   R+cost.fee*(entry+sl)+cost.slip*(entry+sl);
@@ -1003,7 +1581,6 @@ function makeTrade(S,i,s,F,cost){
   const hit=x=>d>0?b.l<=x:b.h>=x;
   const reached=x=>d>0?b.h>=x:b.l<=x;
 
-  // Ưu tiên SL nếu SL và TP1 cùng chạm.
   if(hit(stop)){
    const raw=d>0?Math.min(stop,b.o):Math.max(stop,b.o);
    closePart(raw,remaining);
@@ -1015,8 +1592,6 @@ function makeTrade(S,i,s,F,cost){
    closePart(tp1,.5);
    stop=breakEven;
 
-   // Nếu giá sau TP1 quay về hòa vốn trong cùng nến,
-   // phần còn lại được đóng tại hòa vốn.
    if(hit(stop)){
     closePart(stop,remaining);
     exitIndex=j;
@@ -1217,10 +1792,8 @@ function renderSensitivity(rows,selected){
   <div class="table-wrap">
    <table>
     <tr>
-     <th>Ngưỡng</th>
-     <th>Validation</th>
-     <th>Expectancy</th>
-     <th>PF</th>
+     <th>Ngưỡng</th><th>Validation</th>
+     <th>Expectancy</th><th>PF</th>
     </tr>
     ${rows.map(x=>`
      <tr>
@@ -1275,7 +1848,7 @@ function renderChecklist(c,title){
 }
 
 /* ===========================
-   KỊCH BẢN VÀ KẾ HOẠCH GIÁ
+   KỊCH BẢN GIÁ
 =========================== */
 
 function buildPriceLevels(s,price){
@@ -1472,7 +2045,6 @@ function renderAnalysis(){
  </section>
 
  ${renderSupportResistance(SR,D.last)}
-
  ${renderZoneQuality(zoneQuality)}
 
  <section class="panel">
@@ -1590,6 +2162,9 @@ async function refresh(){
     .sort((a,b)=>a.time-b.time)
   };
 
+  // Cập nhật nhật ký Shadow sau khi đã có nến đóng mới.
+  updateForwardValidation(state.market,$('mode').value);
+
   progress(100);
   renderAnalysis();
 
@@ -1616,7 +2191,10 @@ async function refresh(){
 =========================== */
 
 function backtestResultHtml(result){
- const {mode,bars,from,to,threshold,is,validation,oos,proven,cost,fundingCount,sensitivity}=result;
+ const {
+  mode,bars,from,to,threshold,is,validation,oos,
+  proven,cost,fundingCount,sensitivity
+ }=result;
 
  return `
   <div class="${proven?'good':'warn'}">
@@ -1634,13 +2212,9 @@ function backtestResultHtml(result){
   <div class="table-wrap">
    <table>
     <tr>
-     <th>Giai đoạn</th>
-     <th>Lệnh</th>
-     <th>Win rate</th>
-     <th>Expectancy (R)</th>
-     <th>Cận dưới 95%</th>
-     <th>PF</th>
-     <th>Max DD (R)</th>
+     <th>Giai đoạn</th><th>Lệnh</th><th>Win rate</th>
+     <th>Expectancy (R)</th><th>Cận dưới 95%</th>
+     <th>PF</th><th>Max DD (R)</th>
     </tr>
     ${renderStats('In-sample',is)}
     ${renderStats('Validation',validation)}
@@ -1649,8 +2223,7 @@ function backtestResultHtml(result){
   </div>
 
   <p class="note">
-   OOS theo regime:<br>
-   ${renderRegimes(oos.reg)}
+   OOS theo regime:<br>${renderRegimes(oos.reg)}
   </p>
 
   ${renderSensitivity(sensitivity,threshold)}
@@ -1666,7 +2239,7 @@ function backtestResultHtml(result){
   <p class="note">
    Chi phí giả định: phí ${fmt(cost.fee*100,3)}% mỗi chiều;
    trượt giá ${fmt(cost.slip*100,3)}% mỗi chiều.
-   Thay đổi giả định chi phí cần chạy lại Backtest.
+   Đây là giả định mô hình, không phải báo giá phí cá nhân.
   </p>
 
   <p class="note">
@@ -1742,7 +2315,6 @@ async function backtest(){
   let selected=7;
   let best=-Infinity;
 
-  // Tối ưu trên Validation, không đọc OOS để chọn ngưỡng.
   for(const th of [6,7,8]){
    const val=stats(runBacktest(S,A,V,th,funding,cost));
 
@@ -1770,7 +2342,7 @@ async function backtest(){
    oos.lower>0;
 
   const result={
-   schema:2,
+   schema:3,
    mode,
    when:Date.now(),
    bars:N,
@@ -1787,7 +2359,7 @@ async function backtest(){
 
   try{
    localStorage.setItem(
-    'btc_v4_backtest_v2_'+mode,
+    'btc_v4_backtest_v3_'+mode,
     JSON.stringify(result)
    );
   }catch(e){}
@@ -1813,18 +2385,18 @@ async function backtest(){
 }
 
 /* ===========================
-   KHÔI PHỤC KẾT QUẢ
+   KHÔI PHỤC BACKTEST
 =========================== */
 
 function restoreBacktest(){
  try{
   const x=JSON.parse(
-   localStorage.getItem('btc_v4_backtest_v2_'+$('mode').value)||'null'
+   localStorage.getItem('btc_v4_backtest_v3_'+$('mode').value)||'null'
   );
 
   if(
    x&&
-   x.schema===2&&
+   x.schema===3&&
    x.mode===$('mode').value&&
    Date.now()-x.when<30*86400000&&
    x.cost?.fee===COSTS.fee&&
@@ -1851,6 +2423,7 @@ function restoreBacktest(){
 
 $('mode').addEventListener('change',()=>{
  restoreBacktest();
+ renderValidationLab();
 
  if(state.market&&Date.now()-state.market.loadedAt<300000)
   renderAnalysis();
@@ -1879,8 +2452,10 @@ $('analyze').addEventListener('click',()=>{
 });
 
 $('backtest').addEventListener('click',backtest);
+$('exportLab').addEventListener('click',exportLabCSV);
 
 restoreBacktest();
+renderValidationLab();
 
 </script>
 </body>
