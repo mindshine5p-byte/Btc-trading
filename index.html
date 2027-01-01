@@ -19,6 +19,12 @@ a.c{border:1px solid #303a50}
 .m{color:#94a0b8;font-size:13px}
 .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
 ul{margin:0;padding-left:18px}
+summary{cursor:pointer;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
+th,td{padding:4px 0 4px 8px;border-bottom:1px solid #303a50;text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th+th,td+td{white-space:nowrap}
+textarea{width:100%;height:140px;background:#101521;color:#e8ecf4;font:11px monospace}
 </style>
 </head>
 <body>
@@ -28,6 +34,12 @@ ul{margin:0;padding-left:18px}
 </header>
 <p class="m" id="msg" role="status"></p>
 <main id="app"></main>
+<details class="c" id="dbg">
+  <summary>DEBUG: cặp bị loại ở đâu?</summary>
+  <div id="dbgBody"><p class="m">Chờ lần quét đầu tiên.</p></div>
+  <p><button id="copy">Sao chép JSON</button> <button id="reset">Xóa thống kê</button></p>
+  <textarea id="out" hidden readonly></textarea>
+</details>
 <p class="m">Điểm chất lượng thiết lập không phải xác suất thắng. Công cụ tham khảo, không phải lời khuyên đầu tư, không đặt lệnh. Giá được chụp tại thời điểm quét, hãy đối chiếu giá mới trước khi quyết định.</p>
 <script>
 'use strict';
@@ -37,8 +49,11 @@ const COST=0.0016;     // phí 0,05% + trượt giá 0,03%, mỗi chiều
 const MIN_RR=2, MIN_SCORE=65;
 const EVERY=3e5, TTL=6e5; // tự quét 5 phút; tín hiệu hết hạn sau 10 phút
 const MS={'15m':9e5,'1h':36e5,'4h':144e5};
+// EMA200 cần lịch sử dài mới đúng (4H tải 1000 nến, 1H tải 499).
+// Cấu trúc và vùng giá vẫn chỉ dùng WIN nến đã đóng gần nhất.
+const LIMIT={'4h':1000,'1h':499,'15m':300}, WIN=299;
 const STABLE=['USDC','BUSD','TUSD','FDUSD','USDP','DAI','USDE','USD1','USDS','EUR','AEUR','XUSD','RLUSD','PYUSD','USDD'];
-let list=[],doneAt=0,lastTry=0,busy=false,offset=0,slot=0,blocked=0;
+let list=[],doneAt=0,lastTry=0,busy=false,offset=0,slot=0,blocked=0,dbg=null;
 const $=s=>document.querySelector(s);
 const now=()=>Date.now()+offset;
 const f=x=>x.toLocaleString('en-US',{maximumSignificantDigits:6});
@@ -63,13 +78,25 @@ async function get(path){
 }
 
 // Chỉ dùng nến ĐÃ ĐÓNG; loại dữ liệu thiếu, trùng, sai hoặc cũ
-async function candles(s,tf){
-  const raw=await get(`/fapi/v1/klines?symbol=${encodeURIComponent(s)}&interval=${tf}&limit=300`);
-  const t=now(), ms=MS[tf];
+// k: mọi nến đã đóng (cho chỉ báo) · w: WIN nến cuối (cho cấu trúc, vùng giá)
+function parse(raw,tf,t){
+  const ms=MS[tf];
   const k=raw.filter(r=>r[6]<t).map(r=>({t:r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));
-  const ok=k.length>=250 && t-k[k.length-1].t<2*ms+6e4 && k.every((x,i)=>
-    x.l>0 && x.h>=Math.max(x.o,x.c) && x.l<=Math.min(x.o,x.c) && x.v>=0 && (!i||x.t-k[i-1].t===ms));
-  return ok?{k,price:+raw[raw.length-1][4]}:null;
+  const w=k.slice(-WIN);
+  if(w.length<250) return {bad:'dưới 250 nến'};
+  if(t-w[w.length-1].t>=2*ms+6e4) return {bad:'nến cũ'};
+  const ok=w.every((x,i)=>x.l>0 && x.h>=Math.max(x.o,x.c) && x.l<=Math.min(x.o,x.c) && x.v>=0 && (!i||x.t-w[i-1].t===ms));
+  return ok?{k,w,price:+raw[raw.length-1][4]}:{bad:'nến đứt quãng hoặc sai'};
+}
+// Nến 4H đã đóng không đổi cho tới lần đóng kế tiếp: giữ lại để không tải 1000 nến mỗi 5 phút
+const cache4h=new Map();
+async function candles(s,tf){
+  const c=tf==='4h'&&cache4h.get(s);
+  if(c&&now()<c.w[c.w.length-1].t+2*MS[tf]) return c;
+  const raw=await get(`/fapi/v1/klines?symbol=${encodeURIComponent(s)}&interval=${tf}&limit=${LIMIT[tf]}`);
+  const r=parse(raw,tf,now());
+  if(tf==='4h'&&!r.bad) cache4h.set(s,r);
+  return r;
 }
 
 // Làm mượt Wilder dùng cho RSI, ATR, ADX
@@ -130,42 +157,57 @@ function zones(sw,atr){
 
 const trendText=(x,S)=>(x.c>x.e50&&x.e20>x.e50?'Tăng':x.c<x.e50&&x.e20<x.e50?'Giảm':'Đi ngang')+', '+S.ev;
 
-// Đánh giá thiết lập theo hướng d (1 = LONG, -1 = SHORT); không đạt thì trả null
+// Hướng theo 4H: 1 = chỉ tìm LONG, -1 = chỉ tìm SHORT, 0 = bỏ qua
+const dirOf=H=>H.adx<20?0:H.c>H.e200&&H.e50>H.e200&&H.S.dir>=0?1:H.c<H.e200&&H.e50<H.e200&&H.S.dir<=0?-1:0;
+
+// Đánh giá thiết lập theo hướng d (1 = LONG, -1 = SHORT).
+// Chấm hết các điều kiện để DEBUG thấy mọi chỗ trượt; chỉ có tín hiệu r khi fail rỗng.
 function setup(s,d,H,h,m,fund){
-  const a=indicators(h.k), b=indicators(m.k), S=structure(h.k), S15=structure(m.k);
-  const price=m.price, A=a.atr, n=m.k.length;
-  const last=m.k[n-1], prev=m.k[n-2], recent=m.k.slice(-8);
+  const a=indicators(h.k), b=indicators(m.k), S=structure(h.w), S15=structure(m.w);
+  const price=m.price, A=a.atr, n=m.w.length, fail=[], note={};
+  const last=m.w[n-1], prev=m.w[n-2], recent=m.w.slice(-8);
   const ext=d>0?Math.min(...recent.map(x=>x.l)):Math.max(...recent.map(x=>x.h));
-  if(S.dir===-d && (a.c-a.e200)*d<0) return null;          // 1H mâu thuẫn nghiêm trọng
-  if((d>0&&b.rsi>75)||(d<0&&b.rsi<25)) return null;
-  if((last.c-last.o)*d<=0 || b.vr<0.8) return null;        // cần nến xác nhận và volume
+  if(S.dir===-d && (a.c-a.e200)*d<0) fail.push('h1');      // 1H mâu thuẫn nghiêm trọng
+  if((d>0&&b.rsi>75)||(d<0&&b.rsi<25)) fail.push('rsi');
+  if((last.c-last.o)*d<=0) fail.push('nen');               // cần nến xác nhận
+  if(b.vr<0.8) fail.push('vol');                           // và volume
   const broke=(last.c-(d>0?prev.h:prev.l))*d>0, st=S15.dir===d;
-  if(!broke&&!st) return null;
+  if(!broke&&!st) fail.push('luc');
 
   // Tìm vùng Pullback (chạm rồi bật) hoặc Breakout (vừa phá kèm volume)
   const zs=zones(S.sw,A);
-  let z,kind;
+  let z,kind,ran=false,back=false;
   for(const q of zs){
     const edge=d>0?q.hi:q.lo, far=d>0?q.lo:q.hi;
     const brk=(prev.c-edge)*d<=0 && (last.c-edge)*d>0 && b.vr>=1.5;
     const pull=(ext-edge)*d<=0.25*A && (ext-far)*d>=-0.25*A && (last.c-edge)*d>0;
     const dist=(price-edge)*d;                              // không đuổi giá
-    if((brk||pull) && dist>=0 && dist<=0.5*A && (!z||q.n>z.n)){z=q;kind=brk?'Breakout':'Pullback';}
+    if(!brk&&!pull) continue;
+    if(dist<0) back=true;
+    else if(dist>0.5*A) ran=true;
+    else if(!z||q.n>z.n){z=q;kind=brk?'Breakout':'Pullback';}
   }
-  if(!z) return null;
+  if(!z){
+    fail.push('vung'); note.vung=ran?'ran':back?'back':'none';
+    return {fail,note};
+  }
   const edge=d>0?z.hi:z.lo, far=d>0?z.lo:z.hi;
   const sl=(d>0?Math.min(far,ext):Math.max(far,ext))-d*0.25*A;
   const risk=(price-sl)*d, cost=price*COST;
-  if(sl<=0||risk<=0||risk>2.5*A) return null;
+  if(sl<=0||risk<=0||risk>2.5*A){ fail.push('sl'); return {fail,note}; }
 
   // R:R ròng = (lãi - chi phí) / (rủi ro + chi phí)
   const net=tp=>((tp-price)*d-cost)/(risk+cost);
   const level=r=>price+d*(r*(risk+cost)+cost);
   const opp=zs.filter(q=>q!==z&&(d>0?q.hi>price:q.lo<price)).map(q=>d>0?q.lo:q.hi).sort((x,y)=>(x-y)*d);
+  if(!opp.length) note.tp='open';                          // TP1 khi đó chỉ là mức 2R tự đặt
   const tp1=opp.length?opp[0]:level(2);
   const tp2=opp.length>1?opp[1]:tp1+d*(risk+cost);
   const rr=net(tp1);
-  if(rr<MIN_RR-1e-9||tp1<=0||tp2<=0) return null;
+  if(rr<MIN_RR-1e-9||tp1<=0||tp2<=0){
+    fail.push('rr'); if((tp1-price)*d<=0) note.rr='can';   // giá đang nằm trong vùng cản
+  }
+  if(fail.length) return {fail,note,rr};
 
   let score=20; // xu hướng 4H (15) + R:R đạt chuẩn (5), bắt buộc
   const pro=[`4H: giá và EMA50 ${d>0?'trên':'dưới'} EMA200`,`${kind} tại vùng ${f(z.lo)} – ${f(z.hi)}`], con=[];
@@ -184,12 +226,114 @@ function setup(s,d,H,h,m,fund){
   if(Math.abs(H.c-H.e50)>3*H.atr) con.push('Giá đã xa EMA50 4H, dễ điều chỉnh');
   if(!opp.length) con.push('Không thấy vùng cản phía trước: TP tính theo bội số R');
 
-  return {s,d,price,score,kind,z,zs,fund,sl,tp1,tp2,rr,rr2:net(tp2),pro,con,
-    band:[edge,edge+d*0.5*A].sort((x,y)=>x-y),
+  // Vùng Entry dừng ở giá xa nhất mà R:R ròng tới TP1 vẫn đạt MIN_RR
+  const worst=(tp1+MIN_RR*sl)/((1+MIN_RR)*(1+d*COST));
+  const end=d>0?Math.min(edge+0.5*A,worst):Math.max(edge-0.5*A,worst);
+
+  return {fail,note,rr,r:{s,d,price,score,kind,z,zs,fund,sl,tp1,tp2,rr,rr2:net(tp2),pro,con,open:!opp.length,
+    band:[edge,end].sort((x,y)=>x-y),
     trends:[trendText(H,H.S)+`, ADX ${H.adx.toFixed(0)}`,trendText(a,S),trendText(b,S15)],
     confirm:`Đã có nến 15M ${d>0?'tăng':'giảm'} đóng cửa. Trước khi vào: giá vẫn trong vùng Entry và nến 15M kế tiếp không đóng ${d>0?'dưới':'trên'} ${f(edge)}.`,
-    invalid:`Nến 15M đóng ${d>0?'dưới':'trên'} ${f(edge)}, giá chạm ${f(sl)}, hoặc chạy quá ${f(edge+d*0.5*A)} khi chưa vào lệnh.`};
+    invalid:`Nến 15M đóng ${d>0?'dưới':'trên'} ${f(edge)}, giá chạm ${f(sl)}, hoặc chạy quá ${f(end)} khi chưa vào lệnh.`}};
 }
+
+/* ───── DEBUG: thống kê cặp bị loại ở từng công đoạn ───── */
+const KEY='scanner-debug', VER=2; // tăng VER khi đổi luật để không cộng lẫn số liệu cũ
+// Thứ tự trùng thứ tự lọc: mỗi cặp chỉ tính ở chỗ trượt ĐẦU TIÊN
+const STAGES={status:'Không ở trạng thái TRADING',quote:'Không phải cặp USDT',perp:'Không phải PERPETUAL crypto',
+  stable:'Stablecoin',qv:'Volume 24h dưới 50 triệu USDT',old:'Ticker cũ quá 5 phút',data4h:'Nến 4H thiếu hoặc lỗi',
+  adx:'ADX 4H dưới 20',trend:'4H không đồng thuận (EMA200, EMA50, cấu trúc)',data:'Nến 1H/15M thiếu hoặc lỗi',
+  h1:'1H ngược hướng rõ rệt',rsi:'RSI 15M quá mức',nen:'Nến 15M ngược hướng',vol:'Volume 15M dưới 0,8×',
+  luc:'Không phá nến trước, cấu trúc 15M cũng chưa thuận',vung:'Không có vùng vào lệnh',sl:'SL xa hơn 2,5 ATR',
+  rr:'R:R ròng TP1 dưới 2',diem:'Điểm dưới 65',error:'Lỗi tải dữ liệu'};
+const PRE=['status','quote','perp','stable','qv','old'];
+const GATES=['h1','rsi','nen','vol','luc','vung','sl','rr'];
+
+const newScan=()=>({at:new Date().toISOString(),bar:0,total:0,types:{},volume:[0,0,0,0],out:{},why:{},
+  evaluated:0,fail:{},sole:{},note:{},rr:[0,0,0,0],btc:null,error:''});
+const add=(o,k,n=1)=>{o[k]=(o[k]||0)+n;};
+function drop(D,key,s,why){
+  (D.out[key]||(D.out[key]=[])).push(s);
+  if(why) add(D.why,key+': '+why);
+  return false;
+}
+// Ghi MỌI điều kiện bị trượt (không phụ thuộc thứ tự) và trường hợp chỉ trượt đúng một điều kiện
+function gate(D,x){
+  D.evaluated++;
+  for(const g of x.fail) add(D.fail,g);
+  if(x.fail.length===1) add(D.sole,x.fail[0]);
+  for(const k in x.note) add(D.note,k+':'+x.note[k]);
+  if(x.rr!==undefined) D.rr[x.rr<1?0:x.rr<1.5?1:x.rr<MIN_RR-1e-9?2:3]++;
+}
+
+const fresh=()=>({ver:VER,since:new Date().toISOString(),scans:0,lastBar:0,evaluated:0,out:{},fail:{},sole:{},note:{},rr:[0,0,0,0],signals:[]});
+let acc=fresh();
+try{const a=JSON.parse(localStorage.getItem(KEY)); if(a&&a.ver===VER) acc=a;}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(acc));}catch(e){}};
+// Cộng dồn tối đa 1 lần cho mỗi nến 15M, để quét lại liên tục không nhân bản số liệu
+function record(D,found){
+  for(const r of found)
+    if(!acc.signals.some(x=>x.bar===D.bar&&x.s===r.s&&x.d===r.d))
+      acc.signals.push({bar:D.bar,s:r.s,d:r.d,price:r.price,sl:r.sl,tp1:r.tp1,tp2:r.tp2,score:r.score,kind:r.kind,open:r.open});
+  acc.signals=acc.signals.slice(-500);
+  if(D.bar>acc.lastBar){
+    acc.lastBar=D.bar; acc.scans++; acc.evaluated+=D.evaluated;
+    for(const k in D.out) add(acc.out,k,D.out[k].length);
+    for(const k in D.fail) add(acc.fail,k,D.fail[k]);
+    for(const k in D.sole) add(acc.sole,k,D.sole[k]);
+    for(const k in D.note) add(acc.note,k,D.note[k]);
+    D.rr.forEach((v,i)=>{acc.rr[i]+=v;});
+  }
+  save();
+}
+
+function renderDebug(){
+  const D=dbg; if(!D) return;
+  const row=(a,t='td')=>`<tr>${a.map(x=>`<${t}>${x}</${t}>`).join('')}</tr>`;
+  const table=(head,rows)=>`<table>${row(head,'th')}${rows}</table>`;
+  const p=s=>`<p class="m">${s}</p>`;
+  const bins=a=>`dưới 1: ${a[0]} · 1–1,5: ${a[1]} · 1,5–2: ${a[2]} · từ 2: ${a[3]}`;
+  let left=D.total;
+  const funnel=Object.keys(STAGES).map(k=>{
+    const n=D.out[k]?.length||0; left-=n;
+    return row([STAGES[k],n,left,acc.out[k]||0]);
+  }).join('');
+  const gates=GATES.map(k=>row([STAGES[k],`${D.fail[k]||0} / ${D.sole[k]||0}`,`${acc.fail[k]||0} / ${acc.sole[k]||0}`])).join('');
+  const v=D.volume, b=D.btc;
+  const z=k=>`<b>${D.note[k]||0}</b> / ${acc.note[k]||0}`;
+  const names=Object.keys(STAGES).filter(k=>!PRE.includes(k)&&D.out[k])
+    .map(k=>p(`<b>${STAGES[k]}</b> (${D.out[k].length}): ${D.out[k].join(', ')}`)).join('');
+  const open=$('#names')?.open?'open':'';
+
+  $('#dbgBody').innerHTML=
+    (D.error?p('⚠️ Lần quét này lỗi, không cộng dồn: '+D.error):'')
+    +p(`Cộng dồn từ ${new Date(acc.since).toLocaleString('vi-VN')}: ${acc.scans} mẫu (tối đa 1 mẫu mỗi nến 15M), ${acc.signals.length} tín hiệu đã ghi.`)
+    +p(`Tổng symbol: ${D.total}. Mỗi cặp chỉ tính ở chỗ trượt đầu tiên.`)
+    +table(['Công đoạn','Loại','Còn','Loại (dồn)'],funnel)
+    +p(`Volume 24h của perpetual crypto: từ 50tr: ${v[0]} · 20–50tr: ${v[1]} · 10–20tr: ${v[2]} · dưới 10tr: ${v[3]}`)
+    +p('Loại hợp đồng USDT đang giao dịch: '+(Object.entries(D.types).map(([k,n])=>`${k} ${n}`).join(' · ')||'–'))
+    +p(`<b>Xét riêng từng điều kiện</b> trên ${D.evaluated} cặp đã vào 1H/15M (cộng dồn ${acc.evaluated}). Đọc là "trượt / chỉ trượt mỗi điều kiện này". Cặp trượt "vùng" hoặc "SL" thì chưa tính được R:R.`)
+    +table(['Điều kiện','Lần này','Cộng dồn'],gates)
+    +p(`Không có vùng vào lệnh vì (lần này / cộng dồn): giá không phản ứng ở vùng nào ${z('vung:none')} · đã chạy quá 0,5 ATR ${z('vung:ran')} · đã quay lại qua vùng ${z('vung:back')}`)
+    +p(`R:R ròng TP1 khi có vùng và SL hợp lệ, lần này: ${bins(D.rr)}`)
+    +p(`Cộng dồn: ${bins(acc.rr)}`)
+    +p(`Giá đang nằm giữa vùng cản: ${z('rr:can')} · Không còn vùng cản phía trước, TP1 chỉ là mức 2R tự đặt: ${z('tp:open')}`)
+    +(Object.keys(D.why).length?p('Chi tiết lỗi dữ liệu: '+Object.entries(D.why).map(([k,n])=>`${k} (${n})`).join(' · ')):'')
+    +(b?p(`<b>Đối chiếu TradingView</b> BINANCE:BTCUSDT.P, khung 4H, nến mở lúc ${new Date(b.t).toLocaleString('vi-VN')}: Close ${f(b.c)} · EMA20 ${f(b.e20)} · EMA50 ${f(b.e50)} · EMA200 ${f(b.e200)} · RSI ${b.rsi.toFixed(2)} · ATR ${f(b.atr)} · ADX ${b.adx.toFixed(2)}`):'')
+    +`<details id="names" ${open}><summary>Tên cặp theo công đoạn</summary>${names}</details>`;
+}
+
+$('#copy').onclick=async()=>{
+  const scan=dbg&&{...dbg,out:Object.fromEntries(Object.entries(dbg.out).map(([k,v])=>[k,PRE.includes(k)?v.length:v]))};
+  const text=JSON.stringify({ver:VER,rules:{MIN_QV,MIN_RR,MIN_SCORE,COST},scan,total:acc});
+  try{
+    await navigator.clipboard.writeText(text);
+    $('#copy').textContent='Đã sao chép ✓';
+    setTimeout(()=>{$('#copy').textContent='Sao chép JSON';},2000);
+  }catch(e){const o=$('#out'); o.hidden=false; o.value=text; o.select();}
+};
+$('#reset').onclick=()=>{if(confirm('Xóa toàn bộ thống kê cộng dồn?')){acc=fresh(); save(); renderDebug();}};
+/* ───── hết phần DEBUG ───── */
 
 // Chạy tối đa 6 tác vụ song song
 async function pool(items,fn){
@@ -202,29 +346,51 @@ async function scan(){
   if(busy) return;
   busy=true; lastTry=Date.now(); $('#btn').disabled=true;
   $('#msg').textContent='Đang tải danh sách hợp đồng…';
+  const D=newScan();
   try{
     offset=(await get('/fapi/v1/time')).serverTime-Date.now();
+    D.bar=Math.floor(now()/MS['15m'])*MS['15m'];
     const [info,tick,prem]=await Promise.all(['exchangeInfo','ticker/24hr','premiumIndex'].map(x=>get('/fapi/v1/'+x)));
     const T=new Map(tick.map(x=>[x.symbol,x])), P=new Map(prem.map(x=>[x.symbol,x]));
-    const syms=info.symbols.filter(x=>x.status==='TRADING'&&x.contractType==='PERPETUAL'&&x.quoteAsset==='USDT'&&!STABLE.includes(x.baseAsset))
-      .map(x=>x.symbol).filter(s=>{const q=T.get(s);return q&&+q.quoteVolume>=MIN_QV&&now()-q.closeTime<3e5;});
+
+    // Lọc danh sách; mỗi bước ghi lại cặp bị loại
+    let u=info.symbols; D.total=u.length;
+    const keep=(key,ok)=>{u=u.filter(x=>ok(x)||drop(D,key,x.symbol));};
+    keep('status',x=>x.status==='TRADING');
+    keep('quote',x=>x.quoteAsset==='USDT');
+    for(const x of u) add(D.types,x.contractType);
+    keep('perp',x=>x.contractType==='PERPETUAL');
+    keep('stable',x=>!STABLE.includes(x.baseAsset));
+    for(const x of u){const q=+T.get(x.symbol)?.quoteVolume||0; D.volume[q>=MIN_QV?0:q>=2e7?1:q>=1e7?2:3]++;}
+    keep('qv',x=>+T.get(x.symbol)?.quoteVolume>=MIN_QV);
+    keep('old',x=>now()-T.get(x.symbol).closeTime<3e5);
+    const syms=u.map(x=>x.symbol);
     if(!syms.length) throw Error('Không có dữ liệu thị trường hợp lệ');
-    const found=[]; let n=0,err=0,bad=0,why='';
+
+    const found=[]; let n=0,err=0,why='';
     await pool(syms,async s=>{
       try{
         const four=await candles(s,'4h');
-        if(!four) bad++;
+        if(four.bad) drop(D,'data4h',s,four.bad);
         else{
-          const H=indicators(four.k); H.S=structure(four.k);
-          const d=H.adx<20?0:H.c>H.e200&&H.e50>H.e200&&H.S.dir>=0?1:H.c<H.e200&&H.e50<H.e200&&H.S.dir<=0?-1:0;
-          if(d){
+          const H=indicators(four.k); H.S=structure(four.w);
+          if(s==='BTCUSDT') D.btc={t:four.w[four.w.length-1].t,c:H.c,e20:H.e20,e50:H.e50,e200:H.e200,rsi:H.rsi,atr:H.atr,adx:H.adx};
+          const d=dirOf(H);
+          if(!d) drop(D,H.adx<20?'adx':'trend',s);
+          else{
             const [h,m]=await Promise.all([candles(s,'1h'),candles(s,'15m')]);
             const p=P.get(s), fund=p&&p.lastFundingRate!==''&&now()-p.time<6e5?+p.lastFundingRate:null;
-            if(!h||!m) bad++;
-            else{const r=setup(s,d,H,h,m,fund); if(r&&r.score>=MIN_SCORE) found.push(r);}
+            if(h.bad||m.bad) drop(D,'data',s,h.bad||m.bad);
+            else{
+              const x=setup(s,d,H,h,m,fund);
+              gate(D,x);
+              if(x.fail.length) drop(D,x.fail[0],s);
+              else if(x.r.score<MIN_SCORE) drop(D,'diem',s);
+              else found.push(x.r);
+            }
           }
         }
-      }catch(e){err++;why=e.message;}
+      }catch(e){err++;why=e.message;drop(D,'error',s,e.message);}
       $('#msg').textContent=`Đang phân tích ${++n}/${syms.length}…`;
     });
     if(err>syms.length*0.2) throw Error(`Lỗi ${err}/${syms.length} coin (${why}), dữ liệu không đủ tin cậy`);
@@ -235,15 +401,18 @@ async function scan(){
         if(now()-o.time<6e5&&+o.openInterest>0) r.oi=o.openInterest*r.price;
       }catch(e){/* OI là dữ liệu phụ */}
     }));
+    record(D,found);
     list=top; doneAt=Date.now();
+    const bad=(D.out.data4h?.length||0)+(D.out.data?.length||0);
     $('#st').textContent='🟢 Đã kết nối · cập nhật '+new Date().toLocaleTimeString('vi-VN');
     $('#msg').textContent=`Đã quét ${syms.length} hợp đồng thanh khoản cao. Bỏ qua ${bad} thiếu dữ liệu, ${err} lỗi.`;
   }catch(e){
     list=[]; doneAt=0; // không giữ tín hiệu cũ khi quét lỗi
+    D.error=e.name==='AbortError'?'Hết thời gian chờ Binance':e.message;
     $('#st').textContent='🔴 Lỗi kết nối hoặc dữ liệu';
-    $('#msg').textContent=(e.name==='AbortError'?'Hết thời gian chờ Binance':e.message)+'. Nhấn "Quét lại".';
+    $('#msg').textContent=D.error+'. Nhấn "Quét lại".';
   }finally{
-    busy=false; $('#btn').disabled=false; render();
+    busy=false; $('#btn').disabled=false; dbg=D; render(); renderDebug();
   }
 }
 
@@ -259,7 +428,7 @@ function detail(r){
   return card(`${r.s} ${side(r)} · điểm ${r.score}/100`,'<div class="g">'
       +cell('Giá lúc quét',f(r.price))+cell('Vùng Entry',rng(r.band))
       +cell('Stop Loss',f(r.sl))+cell('Loại thiết lập',r.kind)
-      +cell('Take Profit 1',f(r.tp1))+cell('Take Profit 2',f(r.tp2))
+      +cell('Take Profit 1',f(r.tp1)+(r.open?' (tự đặt 2R)':''))+cell('Take Profit 2',f(r.tp2))
       +cell('R:R ròng TP1','1:'+r.rr.toFixed(2))+cell('R:R ròng TP2','1:'+r.rr2.toFixed(2))+'</div>')
     +card('Xu hướng',['4H','1H','15M'].map((t,i)=>`<div><b>${t}</b>: ${r.trends[i]}</div>`).join(''))
     +card('Hỗ trợ và kháng cự (1H)',ul([...near('Kháng cự',res),...near('Đang trong vùng',mid),...near('Hỗ trợ',sup)]))
@@ -278,7 +447,7 @@ function render(){
   }else if(list.length){
     html=list.map((r,i)=>`<a class="c" href="#${encodeURIComponent(r.s)}">
       <b>${i+1}. ${r.s}</b> ${side(r)} · điểm ${r.score}/100
-      <div class="g">${cell('Giá lúc quét',f(r.price))}${cell('Entry dự kiến',f(r.price))}${cell('R:R ròng (TP1)','1:'+r.rr.toFixed(2))}${cell('Vùng Entry',rng(r.band))}</div>
+      <div class="g">${cell('Giá lúc quét',f(r.price))}${cell('Entry dự kiến',f(r.price))}${cell('R:R ròng (TP1)','1:'+r.rr.toFixed(2)+(r.open?' (TP tự đặt)':''))}${cell('Vùng Entry',rng(r.band))}</div>
       <div class="m">${r.pro.slice(0,4).join('. ')}. Nhấn để xem chi tiết.</div></a>`).join('');
   }else{
     html=card('WAIT / NO TRADE',doneAt?'Không có cơ hội nào đạt tiêu chuẩn ở lần quét này.':'Chưa có dữ liệu mới, hợp lệ.');
