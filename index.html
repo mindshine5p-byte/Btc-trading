@@ -2,473 +2,571 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crypto Market Scanner</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Scanner Futures USDⓈ-M</title>
 <style>
-:root{color-scheme:dark}
+:root{--bg:#101c28;--panel:#182838;--line:#2b4158;--text:#e8eef4;--mute:#93a9bf;--long:#4cc9a0;--short:#ff7a70;--wait:#f0b954;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:640px;padding:12px;background:#101521;color:#e8ecf4;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-h1{font-size:17px;margin:0}
-h3{font-size:14px;color:#94a0b8;margin:0 0 6px}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
-button{background:#f0b90b;color:#101521;border:0;border-radius:8px;padding:11px 14px;font-weight:700;white-space:nowrap}
-button:disabled{opacity:.5}
-.c{display:block;background:#1a2130;border-radius:10px;padding:12px;margin:10px 0;color:inherit;text-decoration:none}
-a.c{border:1px solid #303a50}
-.L{color:#2ebd85}.S{color:#f6465d}
-.m{color:#94a0b8;font-size:13px}
-.g{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
-ul{margin:0;padding-left:18px}
-summary{cursor:pointer;font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
-th,td{padding:4px 0 4px 8px;border-bottom:1px solid #303a50;text-align:right;vertical-align:top}
-th:first-child,td:first-child{text-align:left;padding-left:0}
-th+th,td+td{white-space:nowrap}
-textarea{width:100%;height:140px;background:#101521;color:#e8ecf4;font:11px monospace}
+body{margin:0 auto;max-width:720px;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding:env(safe-area-inset-top) 12px calc(24px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px}h2{font-size:18px;margin:0}h3{font-size:14px;margin:14px 0 4px}
+h2 em{font-style:normal}h2 strong{float:right;font-size:28px;line-height:1}
+button,input,select{font:inherit;font-size:16px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+input{width:100%;margin:8px 0}button:disabled{opacity:.5}
+#status,small,footer,dt{color:var(--mute)}
+article,#market{background:var(--panel);border-radius:10px;padding:12px;margin:12px 0}
+article{border-left:4px solid var(--long)}article.short{border-color:var(--short)}
+.long em{color:var(--long)}.short em{color:var(--short)}
+mark{background:var(--wait);color:#101c28;border-radius:4px;padding:1px 7px;font-weight:700}
+mark.READY{background:var(--long)}mark.INVALID{background:var(--short)}
+.need{color:var(--wait)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}dd{margin:0}
+.ladder>div{display:grid;grid-template-columns:1fr auto 4.8em;gap:8px;padding:5px 6px;border-top:1px solid var(--line);font-size:13px}
+.ladder i{font-style:normal;text-align:right}.ladder small{grid-column:1/-1}
+.res b{color:var(--short)}.sup b{color:var(--long)}.plan b,.tp b{color:var(--wait)}.stop b{color:var(--short)}
+.ladder .now{background:var(--line);font-size:15px}
+details{margin:10px 0}summary{cursor:pointer;padding:8px 0;font-weight:600}
+.funnel{padding-left:20px;margin:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:12px;width:100%}
+th,td{border-top:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+ul{padding-left:18px;margin:4px 0}
+.stale{opacity:.5}
 </style>
 </head>
 <body>
-<header>
-  <div><h1>CRYPTO MARKET SCANNER</h1><div class="m" id="st">Đang kết nối Binance…</div></div>
-  <button id="btn">Quét lại</button>
-</header>
-<p class="m" id="msg" role="status"></p>
-<main id="app"></main>
-<details class="c" id="dbg">
-  <summary>DEBUG: cặp bị loại ở đâu?</summary>
-  <div id="dbgBody"><p class="m">Chờ lần quét đầu tiên.</p></div>
-  <p><button id="copy">Sao chép JSON</button> <button id="reset">Xóa thống kê</button></p>
-  <textarea id="out" hidden readonly></textarea>
+<header><h1>Scanner Futures USDⓈ-M</h1><button id="go">Cập nhật</button></header>
+<p id="status" role="status">Đang khởi động…</p>
+<section id="market"></section>
+<main id="top"></main>
+<details><summary>Các ứng viên còn lại (chạm để xem phân tích)</summary><div id="all"></div></details>
+<details><summary>Coin bị loại và lý do</summary><div id="rej"></div></details>
+<details><summary>Backtest trên dữ liệu thật</summary>
+  <input id="sym" value="BTCUSDT, ETHUSDT, SOLUSDT" placeholder="BTCUSDT, ETHUSDT (tối đa 5 mã)" autocapitalize="characters" autocorrect="off">
+  <select id="days" aria-label="Số ngày"><option value="30">30 ngày</option><option value="60" selected>60 ngày</option><option value="90">90 ngày</option></select>
+  <button id="run">Chạy backtest</button>
+  <div id="out"></div>
 </details>
-<p class="m">Điểm chất lượng thiết lập không phải xác suất thắng. Công cụ tham khảo, không phải lời khuyên đầu tư, không đặt lệnh. Giá được chụp tại thời điểm quét, hãy đối chiếu giá mới trước khi quyết định.</p>
-<script>
-'use strict';
-const API='https://fapi.binance.com';
-const MIN_QV=5e7;      // thanh khoản tối thiểu 24h (USDT)
-const COST=0.0016;     // phí 0,05% + trượt giá 0,03%, mỗi chiều
-const MIN_RR=2, MIN_SCORE=65;
-const EVERY=3e5, TTL=6e5; // tự quét 5 phút; tín hiệu hết hạn sau 10 phút
-const MS={'15m':9e5,'1h':36e5,'4h':144e5};
-// EMA200 cần lịch sử dài mới đúng (4H tải 1000 nến, 1H tải 499).
-// Cấu trúc và vùng giá vẫn chỉ dùng WIN nến đã đóng gần nhất.
-const LIMIT={'4h':1000,'1h':499,'15m':300}, WIN=299;
-const STABLE=['USDC','BUSD','TUSD','FDUSD','USDP','DAI','USDE','USD1','USDS','EUR','AEUR','XUSD','RLUSD','PYUSD','USDD'];
-let list=[],doneAt=0,lastTry=0,busy=false,offset=0,slot=0,blocked=0,dbg=null;
-const $=s=>document.querySelector(s);
-const now=()=>Date.now()+offset;
-const f=x=>x.toLocaleString('en-US',{maximumSignificantDigits:6});
-const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
-
-// Gọi API: giãn cách request, timeout 10s, tạm dừng khi Binance giới hạn
-async function get(path){
-  const wait=Math.max(0,slot-Date.now());
-  slot=Date.now()+wait+100;
-  await new Promise(r=>setTimeout(r,wait));
-  if(Date.now()<blocked) throw Error('Binance đang giới hạn request, hãy thử lại sau vài phút');
-  const c=new AbortController(), t=setTimeout(()=>c.abort(),1e4);
-  try{
-    const r=await fetch(API+path,{signal:c.signal,cache:'no-store'});
-    if(r.status===429||r.status===418){
-      blocked=Date.now()+(r.status===418?6e5:12e4);
-      throw Error('Vượt giới hạn Binance (HTTP '+r.status+')');
-    }
-    if(!r.ok) throw Error('HTTP '+r.status+(r.status===451?' (khu vực bị chặn)':''));
-    return await r.json();
-  } finally { clearTimeout(t); }
-}
-
-// Chỉ dùng nến ĐÃ ĐÓNG; loại dữ liệu thiếu, trùng, sai hoặc cũ
-// k: mọi nến đã đóng (cho chỉ báo) · w: WIN nến cuối (cho cấu trúc, vùng giá)
-function parse(raw,tf,t){
-  const ms=MS[tf];
-  const k=raw.filter(r=>r[6]<t).map(r=>({t:r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4],v:+r[5]}));
-  const w=k.slice(-WIN);
-  if(w.length<250) return {bad:'dưới 250 nến'};
-  if(t-w[w.length-1].t>=2*ms+6e4) return {bad:'nến cũ'};
-  const ok=w.every((x,i)=>x.l>0 && x.h>=Math.max(x.o,x.c) && x.l<=Math.min(x.o,x.c) && x.v>=0 && (!i||x.t-w[i-1].t===ms));
-  return ok?{k,w,price:+raw[raw.length-1][4]}:{bad:'nến đứt quãng hoặc sai'};
-}
-// Nến 4H đã đóng không đổi cho tới lần đóng kế tiếp: giữ lại để không tải 1000 nến mỗi 5 phút
-const cache4h=new Map();
-async function candles(s,tf){
-  const c=tf==='4h'&&cache4h.get(s);
-  if(c&&now()<c.w[c.w.length-1].t+2*MS[tf]) return c;
-  const raw=await get(`/fapi/v1/klines?symbol=${encodeURIComponent(s)}&interval=${tf}&limit=${LIMIT[tf]}`);
-  const r=parse(raw,tf,now());
-  if(tf==='4h'&&!r.bad) cache4h.set(s,r);
-  return r;
-}
-
-// Làm mượt Wilder dùng cho RSI, ATR, ADX
-function wilder(a,n=14){
-  let s=avg(a.slice(0,n));
-  const out=[s];
-  for(let i=n;i<a.length;i++) out.push(s=(s*(n-1)+a[i])/n);
-  return out;
-}
-function ema(a,n){
-  let s=avg(a.slice(0,n));
-  for(let i=n;i<a.length;i++) s+=(a[i]-s)*2/(n+1);
-  return s;
-}
-function indicators(k){
-  const c=k.map(x=>x.c), gain=[], loss=[], tr=[], pdm=[], mdm=[];
-  for(let i=1;i<k.length;i++){
-    const x=k[i], y=k[i-1], up=x.h-y.h, down=y.l-x.l;
-    gain.push(Math.max(x.c-y.c,0));
-    loss.push(Math.max(y.c-x.c,0));
-    tr.push(Math.max(x.h-x.l,Math.abs(x.h-y.c),Math.abs(x.l-y.c)));
-    pdm.push(up>down&&up>0?up:0);
-    mdm.push(down>up&&down>0?down:0);
-  }
-  const T=wilder(tr), P=wilder(pdm), M=wilder(mdm);
-  const g=wilder(gain).pop(), l=wilder(loss).pop();
-  const dx=P.map((p,i)=>p+M[i]?100*Math.abs(p-M[i])/(p+M[i]):0);
-  const vol=avg(k.slice(-21,-1).map(x=>x.v)); // TB 20 nến trước nến tín hiệu
-  return {c:c[c.length-1],e20:ema(c,20),e50:ema(c,50),e200:ema(c,200),
-    rsi:g+l?100*g/(g+l):50, atr:T.pop(), adx:wilder(dx).pop(),
-    vr:vol?k[k.length-1].v/vol:0};
-}
-
-// Swing xác nhận bởi 3 nến mỗi bên; BOS = phá cùng hướng, CHoCH = phá đảo hướng
-function structure(k){
-  const sw=[];
-  let hi,lo,dir=0,ev='chưa có BOS/CHoCH';
-  for(let i=6;i<k.length;i++){
-    const x=k[i-3], w=k.slice(i-6,i+1);
-    if(w.every((y,n)=>n===3||(n<3?x.h>y.h:x.h>=y.h))){hi=x.h;sw.push(hi);}
-    if(w.every((y,n)=>n===3||(n<3?x.l<y.l:x.l<=y.l))){lo=x.l;sw.push(lo);}
-    if(k[i].c>hi){ev=(dir<0?'CHoCH':'BOS')+' tăng';dir=1;hi=undefined;}
-    else if(k[i].c<lo){ev=(dir>0?'CHoCH':'BOS')+' giảm';dir=-1;lo=undefined;}
-  }
-  return {dir,ev,sw};
-}
-
-// Gom swing 1H gần nhau (≤0,5 ATR); giữ vùng ≥2 lần chạm và hai cực trị
-function zones(sw,atr){
-  const z=[];
-  for(const p of [...sw].sort((a,b)=>a-b)){
-    const q=z[z.length-1];
-    if(q&&p-q.lo<=atr*0.5){q.hi=p;q.n++;}
-    else z.push({lo:p,hi:p,n:1});
-  }
-  return z.filter((q,i)=>q.n>1||i===0||i===z.length-1);
-}
-
-const trendText=(x,S)=>(x.c>x.e50&&x.e20>x.e50?'Tăng':x.c<x.e50&&x.e20<x.e50?'Giảm':'Đi ngang')+', '+S.ev;
-
-// Hướng theo 4H: 1 = chỉ tìm LONG, -1 = chỉ tìm SHORT, 0 = bỏ qua
-const dirOf=H=>H.adx<20?0:H.c>H.e200&&H.e50>H.e200&&H.S.dir>=0?1:H.c<H.e200&&H.e50<H.e200&&H.S.dir<=0?-1:0;
-
-// Đánh giá thiết lập theo hướng d (1 = LONG, -1 = SHORT).
-// Chấm hết các điều kiện để DEBUG thấy mọi chỗ trượt; chỉ có tín hiệu r khi fail rỗng.
-function setup(s,d,H,h,m,fund){
-  const a=indicators(h.k), b=indicators(m.k), S=structure(h.w), S15=structure(m.w);
-  const price=m.price, A=a.atr, n=m.w.length, fail=[], note={};
-  const last=m.w[n-1], prev=m.w[n-2], recent=m.w.slice(-8);
-  const ext=d>0?Math.min(...recent.map(x=>x.l)):Math.max(...recent.map(x=>x.h));
-  if(S.dir===-d && (a.c-a.e200)*d<0) fail.push('h1');      // 1H mâu thuẫn nghiêm trọng
-  if((d>0&&b.rsi>75)||(d<0&&b.rsi<25)) fail.push('rsi');
-  if((last.c-last.o)*d<=0) fail.push('nen');               // cần nến xác nhận
-  if(b.vr<0.8) fail.push('vol');                           // và volume
-  const broke=(last.c-(d>0?prev.h:prev.l))*d>0, st=S15.dir===d;
-  if(!broke&&!st) fail.push('luc');
-
-  // Tìm vùng Pullback (chạm rồi bật) hoặc Breakout (vừa phá kèm volume)
-  const zs=zones(S.sw,A);
-  let z,kind,ran=false,back=false;
-  for(const q of zs){
-    const edge=d>0?q.hi:q.lo, far=d>0?q.lo:q.hi;
-    const brk=(prev.c-edge)*d<=0 && (last.c-edge)*d>0 && b.vr>=1.5;
-    const pull=(ext-edge)*d<=0.25*A && (ext-far)*d>=-0.25*A && (last.c-edge)*d>0;
-    const dist=(price-edge)*d;                              // không đuổi giá
-    if(!brk&&!pull) continue;
-    if(dist<0) back=true;
-    else if(dist>0.5*A) ran=true;
-    else if(!z||q.n>z.n){z=q;kind=brk?'Breakout':'Pullback';}
-  }
-  if(!z){
-    fail.push('vung'); note.vung=ran?'ran':back?'back':'none';
-    return {fail,note};
-  }
-  const edge=d>0?z.hi:z.lo, far=d>0?z.lo:z.hi;
-  const sl=(d>0?Math.min(far,ext):Math.max(far,ext))-d*0.25*A;
-  const risk=(price-sl)*d, cost=price*COST;
-  if(sl<=0||risk<=0||risk>2.5*A){ fail.push('sl'); return {fail,note}; }
-
-  // R:R ròng = (lãi - chi phí) / (rủi ro + chi phí)
-  const net=tp=>((tp-price)*d-cost)/(risk+cost);
-  const level=r=>price+d*(r*(risk+cost)+cost);
-  const opp=zs.filter(q=>q!==z&&(d>0?q.hi>price:q.lo<price)).map(q=>d>0?q.lo:q.hi).sort((x,y)=>(x-y)*d);
-  if(!opp.length) note.tp='open';                          // TP1 khi đó chỉ là mức 2R tự đặt
-  const tp1=opp.length?opp[0]:level(2);
-  const tp2=opp.length>1?opp[1]:tp1+d*(risk+cost);
-  const rr=net(tp1);
-  if(rr<MIN_RR-1e-9||tp1<=0||tp2<=0){
-    fail.push('rr'); if((tp1-price)*d<=0) note.rr='can';   // giá đang nằm trong vùng cản
-  }
-  if(fail.length) return {fail,note,rr};
-
-  let score=20; // xu hướng 4H (15) + R:R đạt chuẩn (5), bắt buộc
-  const pro=[`4H: giá và EMA50 ${d>0?'trên':'dưới'} EMA200`,`${kind} tại vùng ${f(z.lo)} – ${f(z.hi)}`], con=[];
-  const chk=(ok,pts,yes,no)=>{if(ok){score+=pts;pro.push(yes);}else con.push(no||yes);};
-  chk(H.adx>=25,10,`ADX 4H ${H.adx.toFixed(0)}: xu hướng rõ`,`ADX 4H ${H.adx.toFixed(0)}: xu hướng vừa phải`);
-  chk(H.S.dir===d,5,'Cấu trúc 4H thuận: '+H.S.ev,'Cấu trúc 4H chưa xác nhận');
-  chk(S.dir===d,10,'Cấu trúc 1H thuận: '+S.ev,'Cấu trúc 1H chưa thuận: '+S.ev);
-  chk(z.n>=3,5,`Vùng được kiểm tra ${z.n} lần`,`Vùng mới có ${z.n} lần chạm`);
-  chk(broke,8,'Nến 15M đóng phá nến trước','Chưa phá đỉnh/đáy nến 15M trước');
-  chk(st,7,'Cấu trúc 15M thuận: '+S15.ev,'Cấu trúc 15M chưa thuận');
-  chk((b.c-b.e20)*d>0,5,'Giá đúng phía EMA20 15M','Giá chưa vượt EMA20 15M');
-  chk(b.vr>=1.2,10,`Volume ${b.vr.toFixed(1)}× trung bình`,`Volume chỉ ${b.vr.toFixed(1)}× trung bình`);
-  chk(rr>=2.5,10,'R:R ròng từ 1:2,5','R:R chỉ quanh mức tối thiểu');
-  chk(d>0?b.rsi>=45&&b.rsi<=68:b.rsi>=32&&b.rsi<=55,5,`RSI 15M ${b.rsi.toFixed(0)} phù hợp`,`RSI 15M ${b.rsi.toFixed(0)} kém thuận lợi`);
-  chk(fund!==null&&fund*d<=0.0003,5,'Funding không quá đông cùng chiều','Funding bất lợi hoặc không có dữ liệu');
-  if(Math.abs(H.c-H.e50)>3*H.atr) con.push('Giá đã xa EMA50 4H, dễ điều chỉnh');
-  if(!opp.length) con.push('Không thấy vùng cản phía trước: TP tính theo bội số R');
-
-  // Vùng Entry dừng ở giá xa nhất mà R:R ròng tới TP1 vẫn đạt MIN_RR
-  const worst=(tp1+MIN_RR*sl)/((1+MIN_RR)*(1+d*COST));
-  const end=d>0?Math.min(edge+0.5*A,worst):Math.max(edge-0.5*A,worst);
-
-  return {fail,note,rr,r:{s,d,price,score,kind,z,zs,fund,sl,tp1,tp2,rr,rr2:net(tp2),pro,con,open:!opp.length,
-    band:[edge,end].sort((x,y)=>x-y),
-    trends:[trendText(H,H.S)+`, ADX ${H.adx.toFixed(0)}`,trendText(a,S),trendText(b,S15)],
-    confirm:`Đã có nến 15M ${d>0?'tăng':'giảm'} đóng cửa. Trước khi vào: giá vẫn trong vùng Entry và nến 15M kế tiếp không đóng ${d>0?'dưới':'trên'} ${f(edge)}.`,
-    invalid:`Nến 15M đóng ${d>0?'dưới':'trên'} ${f(edge)}, giá chạm ${f(sl)}, hoặc chạy quá ${f(end)} khi chưa vào lệnh.`}};
-}
-
-/* ───── DEBUG: thống kê cặp bị loại ở từng công đoạn ───── */
-const KEY='scanner-debug', VER=2; // tăng VER khi đổi luật để không cộng lẫn số liệu cũ
-// Thứ tự trùng thứ tự lọc: mỗi cặp chỉ tính ở chỗ trượt ĐẦU TIÊN
-const STAGES={status:'Không ở trạng thái TRADING',quote:'Không phải cặp USDT',perp:'Không phải PERPETUAL crypto',
-  stable:'Stablecoin',qv:'Volume 24h dưới 50 triệu USDT',old:'Ticker cũ quá 5 phút',data4h:'Nến 4H thiếu hoặc lỗi',
-  adx:'ADX 4H dưới 20',trend:'4H không đồng thuận (EMA200, EMA50, cấu trúc)',data:'Nến 1H/15M thiếu hoặc lỗi',
-  h1:'1H ngược hướng rõ rệt',rsi:'RSI 15M quá mức',nen:'Nến 15M ngược hướng',vol:'Volume 15M dưới 0,8×',
-  luc:'Không phá nến trước, cấu trúc 15M cũng chưa thuận',vung:'Không có vùng vào lệnh',sl:'SL xa hơn 2,5 ATR',
-  rr:'R:R ròng TP1 dưới 2',diem:'Điểm dưới 65',error:'Lỗi tải dữ liệu'};
-const PRE=['status','quote','perp','stable','qv','old'];
-const GATES=['h1','rsi','nen','vol','luc','vung','sl','rr'];
-
-const newScan=()=>({at:new Date().toISOString(),bar:0,total:0,types:{},volume:[0,0,0,0],out:{},why:{},
-  evaluated:0,fail:{},sole:{},note:{},rr:[0,0,0,0],btc:null,error:''});
-const add=(o,k,n=1)=>{o[k]=(o[k]||0)+n;};
-function drop(D,key,s,why){
-  (D.out[key]||(D.out[key]=[])).push(s);
-  if(why) add(D.why,key+': '+why);
-  return false;
-}
-// Ghi MỌI điều kiện bị trượt (không phụ thuộc thứ tự) và trường hợp chỉ trượt đúng một điều kiện
-function gate(D,x){
-  D.evaluated++;
-  for(const g of x.fail) add(D.fail,g);
-  if(x.fail.length===1) add(D.sole,x.fail[0]);
-  for(const k in x.note) add(D.note,k+':'+x.note[k]);
-  if(x.rr!==undefined) D.rr[x.rr<1?0:x.rr<1.5?1:x.rr<MIN_RR-1e-9?2:3]++;
-}
-
-const fresh=()=>({ver:VER,since:new Date().toISOString(),scans:0,lastBar:0,evaluated:0,out:{},fail:{},sole:{},note:{},rr:[0,0,0,0],signals:[]});
-let acc=fresh();
-try{const a=JSON.parse(localStorage.getItem(KEY)); if(a&&a.ver===VER) acc=a;}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(acc));}catch(e){}};
-// Cộng dồn tối đa 1 lần cho mỗi nến 15M, để quét lại liên tục không nhân bản số liệu
-function record(D,found){
-  for(const r of found)
-    if(!acc.signals.some(x=>x.bar===D.bar&&x.s===r.s&&x.d===r.d))
-      acc.signals.push({bar:D.bar,s:r.s,d:r.d,price:r.price,sl:r.sl,tp1:r.tp1,tp2:r.tp2,score:r.score,kind:r.kind,open:r.open});
-  acc.signals=acc.signals.slice(-500);
-  if(D.bar>acc.lastBar){
-    acc.lastBar=D.bar; acc.scans++; acc.evaluated+=D.evaluated;
-    for(const k in D.out) add(acc.out,k,D.out[k].length);
-    for(const k in D.fail) add(acc.fail,k,D.fail[k]);
-    for(const k in D.sole) add(acc.sole,k,D.sole[k]);
-    for(const k in D.note) add(acc.note,k,D.note[k]);
-    D.rr.forEach((v,i)=>{acc.rr[i]+=v;});
-  }
-  save();
-}
-
-function renderDebug(){
-  const D=dbg; if(!D) return;
-  const row=(a,t='td')=>`<tr>${a.map(x=>`<${t}>${x}</${t}>`).join('')}</tr>`;
-  const table=(head,rows)=>`<table>${row(head,'th')}${rows}</table>`;
-  const p=s=>`<p class="m">${s}</p>`;
-  const bins=a=>`dưới 1: ${a[0]} · 1–1,5: ${a[1]} · 1,5–2: ${a[2]} · từ 2: ${a[3]}`;
-  let left=D.total;
-  const funnel=Object.keys(STAGES).map(k=>{
-    const n=D.out[k]?.length||0; left-=n;
-    return row([STAGES[k],n,left,acc.out[k]||0]);
-  }).join('');
-  const gates=GATES.map(k=>row([STAGES[k],`${D.fail[k]||0} / ${D.sole[k]||0}`,`${acc.fail[k]||0} / ${acc.sole[k]||0}`])).join('');
-  const v=D.volume, b=D.btc;
-  const z=k=>`<b>${D.note[k]||0}</b> / ${acc.note[k]||0}`;
-  const names=Object.keys(STAGES).filter(k=>!PRE.includes(k)&&D.out[k])
-    .map(k=>p(`<b>${STAGES[k]}</b> (${D.out[k].length}): ${D.out[k].join(', ')}`)).join('');
-  const open=$('#names')?.open?'open':'';
-
-  $('#dbgBody').innerHTML=
-    (D.error?p('⚠️ Lần quét này lỗi, không cộng dồn: '+D.error):'')
-    +p(`Cộng dồn từ ${new Date(acc.since).toLocaleString('vi-VN')}: ${acc.scans} mẫu (tối đa 1 mẫu mỗi nến 15M), ${acc.signals.length} tín hiệu đã ghi.`)
-    +p(`Tổng symbol: ${D.total}. Mỗi cặp chỉ tính ở chỗ trượt đầu tiên.`)
-    +table(['Công đoạn','Loại','Còn','Loại (dồn)'],funnel)
-    +p(`Volume 24h của perpetual crypto: từ 50tr: ${v[0]} · 20–50tr: ${v[1]} · 10–20tr: ${v[2]} · dưới 10tr: ${v[3]}`)
-    +p('Loại hợp đồng USDT đang giao dịch: '+(Object.entries(D.types).map(([k,n])=>`${k} ${n}`).join(' · ')||'–'))
-    +p(`<b>Xét riêng từng điều kiện</b> trên ${D.evaluated} cặp đã vào 1H/15M (cộng dồn ${acc.evaluated}). Đọc là "trượt / chỉ trượt mỗi điều kiện này". Cặp trượt "vùng" hoặc "SL" thì chưa tính được R:R.`)
-    +table(['Điều kiện','Lần này','Cộng dồn'],gates)
-    +p(`Không có vùng vào lệnh vì (lần này / cộng dồn): giá không phản ứng ở vùng nào ${z('vung:none')} · đã chạy quá 0,5 ATR ${z('vung:ran')} · đã quay lại qua vùng ${z('vung:back')}`)
-    +p(`R:R ròng TP1 khi có vùng và SL hợp lệ, lần này: ${bins(D.rr)}`)
-    +p(`Cộng dồn: ${bins(acc.rr)}`)
-    +p(`Giá đang nằm giữa vùng cản: ${z('rr:can')} · Không còn vùng cản phía trước, TP1 chỉ là mức 2R tự đặt: ${z('tp:open')}`)
-    +(Object.keys(D.why).length?p('Chi tiết lỗi dữ liệu: '+Object.entries(D.why).map(([k,n])=>`${k} (${n})`).join(' · ')):'')
-    +(b?p(`<b>Đối chiếu TradingView</b> BINANCE:BTCUSDT.P, khung 4H, nến mở lúc ${new Date(b.t).toLocaleString('vi-VN')}: Close ${f(b.c)} · EMA20 ${f(b.e20)} · EMA50 ${f(b.e50)} · EMA200 ${f(b.e200)} · RSI ${b.rsi.toFixed(2)} · ATR ${f(b.atr)} · ADX ${b.adx.toFixed(2)}`):'')
-    +`<details id="names" ${open}><summary>Tên cặp theo công đoạn</summary>${names}</details>`;
-}
-
-$('#copy').onclick=async()=>{
-  const scan=dbg&&{...dbg,out:Object.fromEntries(Object.entries(dbg.out).map(([k,v])=>[k,PRE.includes(k)?v.length:v]))};
-  const text=JSON.stringify({ver:VER,rules:{MIN_QV,MIN_RR,MIN_SCORE,COST},scan,total:acc});
-  try{
-    await navigator.clipboard.writeText(text);
-    $('#copy').textContent='Đã sao chép ✓';
-    setTimeout(()=>{$('#copy').textContent='Sao chép JSON';},2000);
-  }catch(e){const o=$('#out'); o.hidden=false; o.value=text; o.select();}
-};
-$('#reset').onclick=()=>{if(confirm('Xóa toàn bộ thống kê cộng dồn?')){acc=fresh(); save(); renderDebug();}};
-/* ───── hết phần DEBUG ───── */
-
-// Chạy tối đa 6 tác vụ song song
-async function pool(items,fn){
-  let i=0;
-  await Promise.all(Array.from({length:6},async()=>{while(i<items.length) await fn(items[i++]);}));
-}
-
-// Quét: lọc thanh khoản → lọc xu hướng 4H → phân tích 1H/15M → Top 3
-async function scan(){
-  if(busy) return;
-  busy=true; lastTry=Date.now(); $('#btn').disabled=true;
-  $('#msg').textContent='Đang tải danh sách hợp đồng…';
-  const D=newScan();
-  try{
-    offset=(await get('/fapi/v1/time')).serverTime-Date.now();
-    D.bar=Math.floor(now()/MS['15m'])*MS['15m'];
-    const [info,tick,prem]=await Promise.all(['exchangeInfo','ticker/24hr','premiumIndex'].map(x=>get('/fapi/v1/'+x)));
-    const T=new Map(tick.map(x=>[x.symbol,x])), P=new Map(prem.map(x=>[x.symbol,x]));
-
-    // Lọc danh sách; mỗi bước ghi lại cặp bị loại
-    let u=info.symbols; D.total=u.length;
-    const keep=(key,ok)=>{u=u.filter(x=>ok(x)||drop(D,key,x.symbol));};
-    keep('status',x=>x.status==='TRADING');
-    keep('quote',x=>x.quoteAsset==='USDT');
-    for(const x of u) add(D.types,x.contractType);
-    keep('perp',x=>x.contractType==='PERPETUAL');
-    keep('stable',x=>!STABLE.includes(x.baseAsset));
-    for(const x of u){const q=+T.get(x.symbol)?.quoteVolume||0; D.volume[q>=MIN_QV?0:q>=2e7?1:q>=1e7?2:3]++;}
-    keep('qv',x=>+T.get(x.symbol)?.quoteVolume>=MIN_QV);
-    keep('old',x=>now()-T.get(x.symbol).closeTime<3e5);
-    const syms=u.map(x=>x.symbol);
-    if(!syms.length) throw Error('Không có dữ liệu thị trường hợp lệ');
-
-    const found=[]; let n=0,err=0,why='';
-    await pool(syms,async s=>{
-      try{
-        const four=await candles(s,'4h');
-        if(four.bad) drop(D,'data4h',s,four.bad);
-        else{
-          const H=indicators(four.k); H.S=structure(four.w);
-          if(s==='BTCUSDT') D.btc={t:four.w[four.w.length-1].t,c:H.c,e20:H.e20,e50:H.e50,e200:H.e200,rsi:H.rsi,atr:H.atr,adx:H.adx};
-          const d=dirOf(H);
-          if(!d) drop(D,H.adx<20?'adx':'trend',s);
-          else{
-            const [h,m]=await Promise.all([candles(s,'1h'),candles(s,'15m')]);
-            const p=P.get(s), fund=p&&p.lastFundingRate!==''&&now()-p.time<6e5?+p.lastFundingRate:null;
-            if(h.bad||m.bad) drop(D,'data',s,h.bad||m.bad);
-            else{
-              const x=setup(s,d,H,h,m,fund);
-              gate(D,x);
-              if(x.fail.length) drop(D,x.fail[0],s);
-              else if(x.r.score<MIN_SCORE) drop(D,'diem',s);
-              else found.push(x.r);
-            }
-          }
-        }
-      }catch(e){err++;why=e.message;drop(D,'error',s,e.message);}
-      $('#msg').textContent=`Đang phân tích ${++n}/${syms.length}…`;
-    });
-    if(err>syms.length*0.2) throw Error(`Lỗi ${err}/${syms.length} coin (${why}), dữ liệu không đủ tin cậy`);
-    const top=found.sort((x,y)=>y.score-x.score||y.rr-x.rr).slice(0,3);
-    await Promise.all(top.map(async r=>{
-      try{
-        const o=await get('/fapi/v1/openInterest?symbol='+encodeURIComponent(r.s));
-        if(now()-o.time<6e5&&+o.openInterest>0) r.oi=o.openInterest*r.price;
-      }catch(e){/* OI là dữ liệu phụ */}
-    }));
-    record(D,found);
-    list=top; doneAt=Date.now();
-    const bad=(D.out.data4h?.length||0)+(D.out.data?.length||0);
-    $('#st').textContent='🟢 Đã kết nối · cập nhật '+new Date().toLocaleTimeString('vi-VN');
-    $('#msg').textContent=`Đã quét ${syms.length} hợp đồng thanh khoản cao. Bỏ qua ${bad} thiếu dữ liệu, ${err} lỗi.`;
-  }catch(e){
-    list=[]; doneAt=0; // không giữ tín hiệu cũ khi quét lỗi
-    D.error=e.name==='AbortError'?'Hết thời gian chờ Binance':e.message;
-    $('#st').textContent='🔴 Lỗi kết nối hoặc dữ liệu';
-    $('#msg').textContent=D.error+'. Nhấn "Quét lại".';
-  }finally{
-    busy=false; $('#btn').disabled=false; dbg=D; render(); renderDebug();
-  }
-}
-
-const side=r=>`<b class="${r.d>0?'L':'S'}">${r.d>0?'LONG':'SHORT'}</b>`;
-const card=(title,body)=>`<div class="c"><h3>${title}</h3>${body}</div>`;
-const ul=a=>`<ul>${(a.length?a:['Không có']).map(x=>`<li>${x}</li>`).join('')}</ul>`;
-const cell=(k,v)=>`<div><span class="m">${k}</span><br>${v}</div>`;
-const rng=a=>`${f(a[0])} – ${f(a[1])}`;
-
-function detail(r){
-  const near=(q,arr)=>arr.slice(0,3).map(z=>`${q}: ${rng([z.lo,z.hi])} (${z.n} chạm)`);
-  const sup=r.zs.filter(z=>z.hi<r.price).reverse(), res=r.zs.filter(z=>z.lo>r.price), mid=r.zs.filter(z=>z.lo<=r.price&&z.hi>=r.price);
-  return card(`${r.s} ${side(r)} · điểm ${r.score}/100`,'<div class="g">'
-      +cell('Giá lúc quét',f(r.price))+cell('Vùng Entry',rng(r.band))
-      +cell('Stop Loss',f(r.sl))+cell('Loại thiết lập',r.kind)
-      +cell('Take Profit 1',f(r.tp1)+(r.open?' (tự đặt 2R)':''))+cell('Take Profit 2',f(r.tp2))
-      +cell('R:R ròng TP1','1:'+r.rr.toFixed(2))+cell('R:R ròng TP2','1:'+r.rr2.toFixed(2))+'</div>')
-    +card('Xu hướng',['4H','1H','15M'].map((t,i)=>`<div><b>${t}</b>: ${r.trends[i]}</div>`).join(''))
-    +card('Hỗ trợ và kháng cự (1H)',ul([...near('Kháng cự',res),...near('Đang trong vùng',mid),...near('Hỗ trợ',sup)]))
-    +card('Funding và Open Interest',`Funding: ${r.fund===null?'không có dữ liệu':(r.fund*100).toFixed(4)+'%'}<br>OI: ${r.oi?f(Math.round(r.oi))+' USDT':'không có dữ liệu'}`)
-    +card('Đang ủng hộ',ul(r.pro))+card('Đang chống lại',ul(r.con))
-    +card('Điều kiện xác nhận',r.confirm)+card('Điều kiện vô hiệu',r.invalid);
-}
-
-function render(){
-  let s='';
-  try{s=decodeURIComponent(location.hash.slice(1));}catch(e){}
-  let html;
-  if(s){
-    const r=list.find(x=>x.s===s);
-    html='<a class="c" href="#">← Quay lại Top 3</a>'+(r?detail(r):card('WAIT / NO TRADE','Thiết lập này không còn hợp lệ.'));
-  }else if(list.length){
-    html=list.map((r,i)=>`<a class="c" href="#${encodeURIComponent(r.s)}">
-      <b>${i+1}. ${r.s}</b> ${side(r)} · điểm ${r.score}/100
-      <div class="g">${cell('Giá lúc quét',f(r.price))}${cell('Entry dự kiến',f(r.price))}${cell('R:R ròng (TP1)','1:'+r.rr.toFixed(2)+(r.open?' (TP tự đặt)':''))}${cell('Vùng Entry',rng(r.band))}</div>
-      <div class="m">${r.pro.slice(0,4).join('. ')}. Nhấn để xem chi tiết.</div></a>`).join('');
-  }else{
-    html=card('WAIT / NO TRADE',doneAt?'Không có cơ hội nào đạt tiêu chuẩn ở lần quét này.':'Chưa có dữ liệu mới, hợp lệ.');
-  }
-  $('#app').innerHTML=html;
-}
-
-// Xóa tín hiệu hết hạn; chỉ tự quét khi tab đang mở
-function tick(){
-  if(doneAt&&Date.now()-doneAt>TTL){
-    list=[]; doneAt=0; render();
-    $('#msg').textContent='Tín hiệu đã hết hạn, cần quét lại.';
-  }
-  if(!document.hidden&&Date.now()-lastTry>=EVERY) scan();
-}
-$('#btn').onclick=scan;
-addEventListener('hashchange',render);
-addEventListener('visibilitychange',tick);
-setInterval(tick,15000);
-render();
-scan();
-</script>
+<footer>Công cụ nghiên cứu, không đặt lệnh, không phải lời khuyên đầu tư. Điểm số là chất lượng thiết lập, không phải xác suất thắng. Trọng số chưa được kiểm chứng.</footer>
+<script src="engine.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
+'use strict';
+const API = 'https://fapi.binance.com', IV = { '15m': 9e5, '1h': 36e5, '4h': 144e5 };
+const MIN_VOL = 3e7, DEEP = 30;
+const STABLE = /^(USDC|FDUSD|TUSD|BUSD|USDP|DAI|USD1|USDE|RLUSD|PYUSD|EUR|EURI|XUSD|BFUSD|USDS)$/;
+const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+let offset = 0, minute = 0, used = 0, banned = 0, busy = false, slot = 0;
+const cache = new Map(), plans = new Map();
+
+// Giới hạn trọng số 1800/phút (hạn mức Binance 2400), retry và tạm dừng khi bị 429/418
+async function api(path, weight = 1) {
+  for (let n = 1; ; n++) {
+    if (Date.now() < banned) throw Error(`Binance đang giới hạn IP, thử lại sau ${Math.ceil((banned - Date.now()) / 1000)} giây`);
+    const m = Math.floor(Date.now() / 6e4);
+    if (m !== minute) { minute = m; used = 0; }
+    if (used + weight > 1800) { await sleep(6e4 - Date.now() % 6e4 + 300); n--; continue; }
+    used += weight;
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 15000);
+    try {
+      const r = await fetch(API + path, { signal: ac.signal });
+      if (r.ok) return await r.json();
+      if (r.status === 429 || r.status === 418) banned = Date.now() + 1000 * (+r.headers.get('Retry-After') || 120);
+      else if (r.status === 451 || r.status === 403) throw Object.assign(Error(`Binance chặn truy cập từ mạng hoặc khu vực này (HTTP ${r.status})`), { fatal: true });
+      else if (r.status < 500 || n >= 3) throw Object.assign(Error('HTTP ' + r.status), { fatal: true });
+    } catch (e) {
+      if (e.fatal) throw e;
+      if (n >= 3) throw Error('Lỗi mạng hoặc CORS: ' + path.split('?')[0]);
+    } finally { clearTimeout(timer); }
+    await sleep(800 * 2 ** n);
+  }
+}
+
+async function pool(items, size, fn) {
+  const out = Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: size }, async () => {
+    while (i < items.length) { const j = i++; try { out[j] = await fn(items[j]); } catch (e) { out[j] = { err: e.message, sym: items[j].symbol || items[j].sym }; } }
+  }));
+  return out;
+}
+
+const parse = k => k.map(x => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[7], T: +x[6] }));
+
+function check(c, iv, now) {
+  if (c.length < 220) return `thiếu nến (${c.length}/220)`;
+  if (now - last(c).T > iv + 12e4) return 'dữ liệu quá cũ';
+  for (let i = 0; i < c.length; i++) {
+    const x = c[i];
+    if (!(x.l > 0 && x.o > 0 && x.c > 0 && x.h >= Math.max(x.o, x.c) && x.l <= Math.min(x.o, x.c) && x.v >= 0)) return 'nến lỗi';
+    if (i && x.t - c[i - 1].t !== iv) return 'khuyết nến giữa chuỗi';
+  }
+  return null;
+}
+
+// Cache tới khi nến kế tiếp đóng. limit=499 có trọng số 2.
+async function klines(sym, tf) {
+  const now = Date.now() + offset, key = sym + tf, hit = cache.get(key);
+  if (hit && now < hit.exp) return hit.c;
+  const c = parse(await api(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=499`, 2)).filter(x => x.T < now);
+  const bad = check(c, IV[tf], now);
+  if (bad) throw Error(`${tf}: ${bad}`);
+  cache.set(key, { c, exp: last(c).T + IV[tf] + 1500 });
+  return c;
+}
+
+async function aux(sym, prem) {
+  const get = async p => { try { const j = await api(`/futures/data/${p}&symbol=${sym}&period=1h`); return j.length ? j : null; } catch { return null; } };
+  const [oi, tk, ls] = await Promise.all([get('openInterestHist?limit=25'), get('takerlongshortRatio?limit=1'), get('globalLongShortAccountRatio?limit=1')]);
+  const fresh = j => j && Date.now() + offset - last(j).timestamp < 3 * 36e5;
+  return {
+    f: prem ? { v: +prem.lastFundingRate, t: prem.time } : null,
+    oi: fresh(oi) ? { v: last(oi).sumOpenInterest / oi[0].sumOpenInterest - 1, t: last(oi).timestamp } : null,
+    tk: fresh(tk) ? { v: +last(tk).buySellRatio, t: last(tk).timestamp } : null,
+    ls: fresh(ls) ? { v: +last(ls).longShortRatio, t: last(ls).timestamp } : null
+  };
+}
+
+const fmt = p => p == null ? '—' : p >= 1000 ? p.toFixed(1) : p >= 1 ? p.toFixed(4) : p.toPrecision(4);
+const pct = (p, px) => `${p >= px ? '+' : ''}${((p / px - 1) * 100).toFixed(2)}%`;
+const tm = t => new Date(t).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+const trendText = f => { const u = trend4(f, 1), d = trend4(f, -1); return (u - d >= 8 ? 'Tăng' : d - u >= 8 ? 'Giảm' : 'Đi ngang') + `, ${f.st.label}, ADX ${f.i.adx.toFixed(0)}`; };
+const list = (a, none) => `<ul>${(a.length ? a : [none]).map(x => `<li>${x}</li>`).join('')}</ul>`;
+
+// Thang giá: các vùng và mức kế hoạch xếp đúng thứ tự cao → thấp
+function ladder(r, p) {
+  const { lv, px } = r, rows = [];
+  const zone = (name, z, cls) => rows.push(z
+    ? { y: (z.lo + z.hi) / 2, cls, name, val: `${fmt(z.lo)}–${fmt(z.hi)}`, d: pct(cls === 'res' ? z.lo : z.hi, px), meta: `${z.tf}, ${z.n} lần phản ứng, độ mạnh ${z.str}/100${z.flip ? ', đã đổi vai trò' : ''}` }
+    : { y: cls === 'res' ? 1e15 : -1e15, cls, name, val: 'không xác định', d: '' });
+  const line = (name, v, cls) => v != null && rows.push({ y: v, cls, name, val: fmt(v), d: cls === 'now' ? '' : pct(v, px) });
+  zone('Kháng cự mạnh hơn', lv.r2, 'res'); zone('Kháng cự gần', lv.r1, 'res');
+  zone('Hỗ trợ gần', lv.s1, 'sup'); zone('Hỗ trợ mạnh hơn', lv.s2, 'sup');
+  line('Giá', px, 'now');
+  if (p) { line(p.live ? 'Entry' : 'Entry dự kiến', p.entry, 'plan'); line('Stop Loss', p.sl, 'stop'); line('TP1', p.tp1, 'tp'); line('TP2', p.tp2, 'tp'); }
+  return `<div class="ladder">${rows.sort((a, b) => b.y - a.y).map(o => `<div class="${o.cls}"><span>${o.name}</span><b>${o.val}</b><i>${o.d}</i>${o.meta ? `<small>${o.meta}</small>` : ''}</div>`).join('')}</div>`;
+}
+
+function card(o, rank) {
+  const { sym, r, s, x, a, score } = o, p = s.plan, q = s.parts, long = s.d > 0;
+  const quality = score >= 70 ? 'cao' : score >= 55 ? 'trung bình' : 'thấp';
+  const ind = (tf, i) => `<tr><th>${tf}</th><td>EMA ${fmt(i.e20)} / ${fmt(i.e50)} / ${fmt(i.e200)}<br>RSI ${i.rsi.toFixed(0)}, MACD hist ${i.hist.toPrecision(3)}, ADX ${i.adx.toFixed(0)}, ATR ${fmt(i.atr)}</td></tr>`;
+  const ax = (name, v, f) => `${name}: ${v ? `${f(v.v)} (${tm(v.t)})` : 'UNAVAILABLE'}`;
+  const rr = p ? `R:R sau phí, trượt giá: TP1 ${p.r1.n.toFixed(2)}${p.r2 ? `, TP2 ${p.r2.n.toFixed(2)}` : ''} (trước phí ${p.r1.g.toFixed(2)}${p.r2 ? ` / ${p.r2.g.toFixed(2)}` : ''})` : 'Chưa xác định được điểm vào hợp lý.';
+  return `<article class="${long ? 'long' : 'short'}">
+  <h2>${rank ? rank + '. ' : ''}${sym} <em>${long ? 'LONG' : 'SHORT'}</em><strong>${score.toFixed(0)}</strong></h2>
+  <p><mark class="${s.status}">${s.status}</mark> Setup Quality ${quality} (kỹ thuật LONG ${r.L.tech}, SHORT ${r.S.tech}). Giá ${fmt(r.px)}, đóng nến 15M lúc ${tm(r.T)}.</p>
+  <dl><dt>4H</dt><dd>${trendText(r.F4)}</dd><dt>1H</dt><dd>${r.F1.st.label}${r.F1.st.ev ? ', ' + r.F1.st.ev.name : ''}</dd><dt>15M</dt><dd>${s.tname}</dd><dt>Vùng giá</dt><dd>${r.sit}</dd></dl>
+  ${ladder(r, p)}<p>${p && !p.live ? 'Kế hoạch chờ, chưa kích hoạt. ' : ''}${rr}</p>
+  ${s.status === 'WAIT' ? `<p class="need">Còn thiếu: ${s.need.join('; ')}.</p>` : ''}
+  <details><summary>Phân tích chi tiết ${sym}</summary>
+  <h3>Lý do xếp hạng</h3>${list(s.pro.concat(x.pro), 'Không có yếu tố nổi bật')}
+  <h3>Yếu tố chống lại</h3>${list(s.con.concat(x.con), 'Chưa thấy mâu thuẫn rõ')}
+  <h3>Kịch bản thất bại khi</h3><p>${p ? `Giá ${long ? 'xuống dưới' : 'lên trên'} ${fmt(p.sl)}, ` : ''}1H xuất hiện CHoCH ngược chiều, hoặc BTC đảo chiều mạnh.</p>
+  <h3>Điểm thành phần</h3><p>4H ${q.t4}/25, 1H ${q.t1}/20, 15M ${q.trig}/20, RSI+MACD ${q.mom}/10, ADX+ATR ${q.adx}/10, Khối lượng ${q.vol}/10, Phạt −${q.pen}, Phụ trợ ${x.p}/5.</p>
+  <h3>Chỉ báo (EMA 20/50/200)</h3><table>${ind('4H', r.F4.i)}${ind('1H', r.F1.i)}${ind('15M', r.M.i)}</table>
+  <h3>Dữ liệu phụ trợ (Binance Futures API)</h3>${a ? list([ax('Funding', a.f, v => (v * 100).toFixed(4) + '%'), ax('OI thay đổi 24h', a.oi, v => (v * 100).toFixed(1) + '%'), ax('Taker mua/bán 1h', a.tk, v => v.toFixed(2)), ax('Long/Short tài khoản (không chấm điểm)', a.ls, v => v.toFixed(2))]) : '<p>Chỉ tải cho 8 ứng viên đầu.</p>'}
+  </details></article>`;
+}
+
+async function scan() {
+  if (busy) return;
+  busy = true; $('go').disabled = true;
+  const say = t => { $('status').textContent = t; };
+  try {
+    say('Đang lấy danh sách hợp đồng…');
+    offset = (await api('/fapi/v1/time')).serverTime - Date.now();
+    const now = Date.now() + offset;
+    const [info, tick, book, prem] = await Promise.all([api('/fapi/v1/exchangeInfo'), api('/fapi/v1/ticker/24hr', 40),
+      api('/fapi/v1/ticker/bookTicker', 5), api('/fapi/v1/premiumIndex', 10).catch(() => [])]);
+    const by = a => new Map(a.map(x => [x.symbol, x])), T = by(tick), B = by(book), P = by(prem), reject = [];
+    const perps = info.symbols.filter(s => s.contractType === 'PERPETUAL' && s.quoteAsset === 'USDT' && s.status === 'TRADING');
+    const liquid = perps.filter(s => {
+      const k = T.get(s.symbol), b = B.get(s.symbol);
+      const why = s.underlyingType !== 'COIN' ? `không phải coin (${s.underlyingType})` : STABLE.test(s.baseAsset) ? 'stablecoin'
+        : !k || !b ? 'thiếu ticker' : now - k.closeTime > 36e5 ? 'ticker cũ' : +k.quoteVolume < MIN_VOL ? 'khối lượng 24h dưới 30 triệu USDT'
+        : +k.count < 3e4 ? 'dưới 30.000 giao dịch/24h' : !(+b.bidPrice > 0) || (b.askPrice - b.bidPrice) / b.bidPrice > 0.001 ? 'spread trên 0,1%' : null;
+      if (why) reject.push([s.symbol, why]);
+      return !why;
+    });
+
+    say(`Đang tải nến 4H cho ${liquid.length} coin…`);
+    const four = await pool(liquid, 8, async s => {
+      const f = frame(await klines(s.symbol, '4h'), '4H');
+      return { sym: s.symbol, f, pre: Math.max(trend4(f, 1), trend4(f, -1)) + Math.min(f.i.adx, 40) / 4, vol: +T.get(s.symbol).quoteVolume };
+    });
+    four.filter(o => o.err).forEach(o => reject.push([o.sym, o.err]));
+    const ok = four.filter(o => !o.err).sort((a, b) => b.pre - a.pre || b.vol - a.vol);
+    if (!ok.length) throw Error(four[0]?.err || 'Không có coin nào đủ dữ liệu');
+    ok.slice(DEEP).forEach(o => reject.push([o.sym, `xu hướng 4H sơ bộ ngoài nhóm ${DEEP} đầu (${o.pre.toFixed(1)})`]));
+
+    say('Đang phân tích sâu 1H và 15M…');
+    const deep = await pool(ok.slice(0, DEEP), 6, async o => {
+      const [c1, c15] = await Promise.all([klines(o.sym, '1h'), klines(o.sym, '15m')]);
+      const r = evaluate(o.f, frame(c1, '1H'), c15);
+      for (const s of [r.L, r.S]) { // kế hoạch đã lưu bị đóng nến xuyên SL → INVALID
+        const key = o.sym + s.d, old = plans.get(key);
+        if (old && c15.some(x => x.T > old.T && (x.c - old.sl) * s.d < 0)) {
+          s.status = 'INVALID'; s.con.unshift(`Nến 15M đã đóng qua SL ${fmt(old.sl)} của kế hoạch trước`); plans.delete(key);
+        } else if (old && r.T - old.T > 432e5) plans.delete(key);
+        else if (!old && s.plan && s.status !== 'INVALID') plans.set(key, { sl: s.plan.sl, T: r.T });
+      }
+      return { sym: o.sym, r, vol: o.vol };
+    });
+    deep.filter(o => o.err).forEach(o => reject.push([o.sym, o.err]));
+    const pick = (o, a) => {
+      const both = [o.r.L, o.r.S].map(s => { const x = a ? auxScore(a, s.d) : { p: 0, pro: [], con: [] }; return { ...o, s, x, a, score: s.tech + x.p }; });
+      return both.sort(order)[0];
+    };
+    const order = (a, b) => (a.s.status === 'INVALID') - (b.s.status === 'INVALID') || b.score - a.score || b.vol - a.vol;
+    const rows = deep.filter(o => !o.err).map(o => pick(o)).sort(order);
+    const head = await pool(rows.slice(0, 8), 3, async o => pick(o, await aux(o.sym, P.get(o.sym))));
+    const ranked = head.filter(o => !o.err).concat(rows.slice(8)).sort(order), top = ranked.slice(0, 3);
+
+    let btc = 'UNAVAILABLE';
+    try { const [h4, h1] = await Promise.all([klines('BTCUSDT', '4h'), klines('BTCUSDT', '1h')]); btc = `${trendText(frame(h4))}. 1H ${frame(h1).st.label}`; } catch {}
+    const up = ok.filter(o => (o.f.px - o.f.i.e50) > 0).length;
+    $('market').innerHTML = `<p>BTC 4H: ${btc}.</p><p>${ok.length ? Math.round(100 * up / ok.length) : 0}% coin thanh khoản nằm trên EMA50 4H.</p>
+      <ol class="funnel"><li><b>${perps.length}</b> perp USDT</li><li><b>${liquid.length}</b> đủ thanh khoản</li><li><b>${ok.length}</b> đủ dữ liệu</li><li><b>${rows.length}</b> phân tích sâu</li><li><b>${top.length}</b> watchlist</li></ol>`;
+    $('top').innerHTML = top.map((o, i) => card(o, i + 1)).join('') || '<p>Không có ứng viên đủ dữ liệu.</p>';
+    $('top').className = '';
+    $('all').innerHTML = ranked.slice(3).map((o, i) => `<details><summary>${i + 4}. ${o.sym} ${o.s.d > 0 ? 'LONG' : 'SHORT'}, ${o.score.toFixed(0)} điểm, ${o.s.status}</summary>${card(o, i + 4)}</details>`).join('');
+    $('rej').innerHTML = list(reject.map(([s, w]) => `${s}: ${w}`), 'Không có');
+    slot = Math.floor(now / 9e5);
+    say(`Đã quét ${perps.length} hợp đồng lúc ${tm(now)}. Tự quét lại khi nến 15M mới đóng.`);
+  } catch (e) {
+    $('top').className = 'stale';
+    say(`Lỗi: ${e.message}. Kết quả bên dưới (nếu có) là của lần quét cũ.`);
+  } finally { busy = false; $('go').disabled = false; }
+}
+
+async function loadHistory(sym, tf, from, now) {
+  const out = [];
+  for (let start = from; start < now;) {
+    const k = await api(`/fapi/v1/klines?symbol=${sym}&interval=${tf}&startTime=${Math.floor(start)}&limit=1500`, 10);
+    out.push(...parse(k));
+    if (k.length < 1500) break;
+    start = +last(k)[0] + IV[tf];
+  }
+  return out.filter(x => x.T < now);
+}
+
+async function runBacktest() {
+  const syms = $('sym').value.toUpperCase().split(/[\s,]+/).filter(Boolean).slice(0, 5), days = +$('days').value;
+  const out = $('out'), all = [], notes = [];
+  if (!syms.length) { out.textContent = 'Nhập ít nhất một mã, ví dụ BTCUSDT.'; return; }
+  $('run').disabled = true;
+  const now = Date.now() + offset, start = now - days * 864e5;
+  for (const sym of syms) {
+    try {
+      out.textContent = `Đang tải dữ liệu ${sym}…`;
+      const h = {};
+      for (const tf of ['4h', '1h', '15m']) h[tf] = await loadHistory(sym, tf, start - W * IV[tf], now);
+      let fund = [];
+      try {
+        for (let s = start, page = 0; page < 5; page++) {
+          const a = await api(`/fapi/v1/fundingRate?symbol=${sym}&startTime=${Math.floor(s)}&limit=1000`);
+          fund.push(...a.map(x => ({ t: x.fundingTime, r: +x.fundingRate })));
+          if (a.length < 1000) break;
+          s = last(a).fundingTime + 1;
+        }
+      } catch { fund = []; notes.push(`${sym}: không tải được funding, chưa tính`); }
+      if (h['4h'].length <= W) notes.push(`${sym}: lịch sử 4H quá ngắn để backtest`);
+      const t = await backtest(h['4h'], h['1h'], h['15m'], fund, async p => { out.textContent = `Đang mô phỏng ${sym}: ${Math.round(p * 100)}%`; await sleep(0); });
+      t.forEach(x => x.sym = sym);
+      all.push(...t);
+    } catch (e) { notes.push(`${sym}: ${e.message}`); }
+  }
+  const row = (name, t) => { const s = stats(t); return `<tr><th>${name}</th><td>${s.n}</td><td>${s.win.toFixed(0)}%</td><td>${s.pf == null ? '—' : s.pf.toFixed(2)}</td><td>${s.exp.toFixed(2)}</td><td>${s.dd.toFixed(1)}</td><td>${s.net.toFixed(1)}</td></tr>`; };
+  const group = key => [...new Set(all.map(key))].map(k => row(k, all.filter(t => key(t) === k))).join('');
+  const third = t => `Giai đoạn ${Math.min(3, 1 + Math.floor(3 * (t.in - start) / (now - start)))}`;
+  all.sort((a, b) => a.in - b.in);
+  out.innerHTML = `${all.length < 100 ? `<p class="need">Mẫu chỉ ${all.length} lệnh: quá nhỏ để kết luận hiệu quả.</p>` : ''}
+    <div class="scroll"><table><tr><th>Nhóm</th><th>Lệnh</th><th>Win</th><th>PF</th><th>Kỳ vọng R</th><th>Max DD R</th><th>Ròng R</th></tr>
+    ${row('Tất cả', all)}${group(t => t.d > 0 ? 'LONG' : 'SHORT')}${group(t => t.sym)}${group(t => t.reg)}${group(third)}</table></div>
+    <p>1R là mức lỗ khi chạm SL, gồm phí. Đã tính phí taker, trượt giá, funding; SL được xét trước TP. Giai đoạn 1–3 kiểm tra độ ổn định theo thời gian, chưa phải walk-forward.</p>${notes.length ? list(notes) : ''}`;
+  $('run').disabled = false;
+}
+
+$('go').onclick = scan;
+$('run').onclick = runBacktest;
+setInterval(() => { if (!document.hidden && Math.floor((Date.now() + offset - 5000) / 9e5) > slot) scan(); }, 30000);
+scan();
+    'use strict';
+// Logic thuần dùng chung cho quét trực tiếp và backtest. Nến: {t,o,h,l,c,v,T}, chỉ nến đã đóng.
+const W = 498, FEE = 0.0005, SLIP = 0.0003, COST = 2 * (FEE + SLIP);
+const last = a => a[a.length - 1];
+
+// k = hệ số làm mượt; khởi tạo bằng SMA của n giá trị đầu
+const smooth = (a, n, k) => { let e = 0; return a.map((v, i) => i < n ? (e += v / n, i === n - 1 ? e : NaN) : (e += k * (v - e))); };
+const ema = (a, n) => smooth(a, n, 2 / (n + 1));
+const rma = (a, n) => smooth(a, n, 1 / n); // Wilder
+
+function indicators(c) {
+  const cl = c.map(x => x.c), tr = [], pd = [], md = [], up = [], dn = [];
+  for (let i = 1; i < c.length; i++) {
+    const x = c[i], p = c[i - 1], u = x.h - p.h, w = p.l - x.l, d = x.c - p.c;
+    tr.push(Math.max(x.h - x.l, Math.abs(x.h - p.c), Math.abs(x.l - p.c)));
+    pd.push(u > w && u > 0 ? u : 0); md.push(w > u && w > 0 ? w : 0);
+    up.push(Math.max(d, 0)); dn.push(Math.max(-d, 0));
+  }
+  const A = rma(tr, 14), P = rma(pd, 14), M = rma(md, 14), dx = [];
+  for (let i = 13; i < tr.length; i++) { const s = P[i] + M[i]; dx.push(s ? 100 * Math.abs(P[i] - M[i]) / s : 0); }
+  const e12 = ema(cl, 12), e26 = ema(cl, 26), mac = cl.map((_, i) => e12[i] - e26[i]).slice(25), sig = ema(mac, 9);
+  const g = last(rma(up, 14)), l = last(rma(dn, 14)), atr = last(A) || 1e-12;
+  const av = c.slice(-21, -1).reduce((s, x) => s + x.v, 0) / 20;
+  return {
+    e20: last(ema(cl, 20)), e50: last(ema(cl, 50)), e200: last(ema(cl, 200)),
+    rsi: g + l ? 100 * g / (g + l) : 50,
+    hist: last(mac) - last(sig), histPrev: mac[mac.length - 2] - sig[sig.length - 2],
+    atr, adx: last(rma(dx, 14)), pdi: 100 * last(P) / atr, mdi: 100 * last(M) / atr,
+    vr: av ? last(c).v / av : 0
+  };
+}
+
+// Pivot 3 trái 3 phải: chỉ được xác nhận sau 3 nến đã đóng
+function pivots(c) {
+  const out = [];
+  for (let i = 3; i < c.length - 3; i++) {
+    let H = true, L = true;
+    for (let j = 1; j <= 3; j++) {
+      if (c[i].h <= c[i - j].h || c[i].h < c[i + j].h) H = false;
+      if (c[i].l >= c[i - j].l || c[i].l > c[i + j].l) L = false;
+    }
+    if (H) out.push({ i, p: c[i].h, k: 'H' });
+    if (L) out.push({ i, p: c[i].l, k: 'L' });
+  }
+  return out;
+}
+
+function structure(c, pv) {
+  const H = pv.filter(x => x.k === 'H').slice(-2), L = pv.filter(x => x.k === 'L').slice(-2);
+  if (H.length < 2 || L.length < 2) return { t: 0, label: 'Chưa rõ', ev: null };
+  const hh = H[1].p > H[0].p, hl = L[1].p > L[0].p, t = hh && hl ? 1 : !hh && !hl ? -1 : 0, px = last(c).c;
+  const ev = px > H[1].p ? { d: 1, name: t < 0 ? 'CHoCH tăng' : 'BOS tăng' }
+    : px < L[1].p ? { d: -1, name: t > 0 ? 'CHoCH giảm' : 'BOS giảm' } : null;
+  return { t, ev, label: t > 0 ? 'HH + HL' : t < 0 ? 'LH + LL' : 'Đi ngang' };
+}
+
+// Gom pivot thành vùng rộng tối đa 0.6 ATR
+function zones(c, pv, tf, atr) {
+  const avg = c.reduce((s, x) => s + x.v, 0) / c.length || 1, out = [];
+  let g = [];
+  const flush = () => {
+    if (!g.length) return;
+    let lo = g[0].p, hi = last(g).p;
+    if (hi - lo < 0.25 * atr) { const m = (hi + lo) / 2; lo = m - 0.125 * atr; hi = m + 0.125 * atr; }
+    const n = g.length, vr = g.reduce((s, x) => s + c[x.i].v, 0) / n / avg;
+    const rec = Math.max(...g.map(x => x.i)) / c.length, flip = g.some(x => x.k === 'H') && g.some(x => x.k === 'L');
+    const str = Math.min(100, Math.round((Math.min(n, 5) * 10 + Math.min(vr, 2) * 10 + rec * 20 + (flip ? 10 : 0)) * (tf === '4H' ? 1.2 : 1)));
+    out.push({ lo, hi, n, tf, flip, str }); g = [];
+  };
+  for (const x of [...pv].sort((a, b) => a.p - b.p)) { if (g.length && x.p - g[0].p > 0.6 * atr) flush(); g.push(x); }
+  flush();
+  return out;
+}
+
+function merge(zs, atr) {
+  const out = [];
+  for (const z of zs.sort((a, b) => a.lo - b.lo)) {
+    const p = last(out);
+    if (p && z.lo <= p.hi && Math.max(p.hi, z.hi) - p.lo <= 2 * atr) {
+      const cross = p.tf !== z.tf; // cùng một đỉnh/đáy có thể xuất hiện ở cả 1H và 4H: không cộng dồn
+      p.n = cross ? Math.max(p.n, z.n) : p.n + z.n;
+      p.str = Math.min(100, Math.max(p.str, z.str) + (cross ? 10 : 0));
+      if (cross) p.tf = '1H+4H';
+      p.hi = Math.max(p.hi, z.hi); p.flip = p.flip || z.flip;
+    } else out.push({ ...z });
+  }
+  return out;
+}
+
+function levels(zs, px) {
+  const S = zs.filter(z => (z.lo + z.hi) / 2 < px).sort((a, b) => b.hi - a.hi);
+  const R = zs.filter(z => (z.lo + z.hi) / 2 >= px).sort((a, b) => a.lo - b.lo);
+  const stronger = a => a.slice(1).find(z => z.str > a[0].str) || null;
+  return { S, R, s1: S[0] || null, s2: stronger(S), r1: R[0] || null, r2: stronger(R) };
+}
+
+// Sự kiện 15M quanh vùng: breakout, retest, phá vỡ giả, bật/từ chối
+function events(c, zs, atr) {
+  const n = c.length, x = c[n - 1], res = [];
+  for (const z of zs) {
+    if (Math.abs((z.lo + z.hi) / 2 - x.c) > 4 * atr) continue;
+    for (const d of [1, -1]) {
+      const edge = d > 0 ? z.hi : z.lo, far = d > 0 ? z.lo : z.hi;
+      let b = -1;
+      for (let i = n - 16; i < n; i++)
+        if ((c[i].c - edge) * d > 0 && (c[i - 1].c - edge) * d <= 0 && c.slice(i - 8, i).some(k => (k.c - far) * d < 0)) { b = i; break; }
+      if (b >= 0) {
+        if ((x.c - edge) * d <= 0) res.push({ k: 'fake', d, z });
+        else {
+          const rt = c.slice(b + 1).some(k => ((d > 0 ? k.l : k.h) - edge) * d <= 0.2 * atr);
+          res.push({ k: rt ? 'retest' : 'break', d, z, fresh: b === n - 1 });
+        }
+      } else if ((c[n - 5].c - edge) * d > 0 && ((d > 0 ? x.l : x.h) - edge) * d <= 0 && (x.c - edge) * d > 0) res.push({ k: 'bounce', d, z });
+    }
+  }
+  return res;
+}
+
+function frame(c, tf) {
+  const i = indicators(c), pv = pivots(c);
+  return { i, st: structure(c, pv), x: last(c), px: last(c).c, z: tf ? zones(c, pv, tf, i.atr) : null };
+}
+
+const trend4 = (f, d) => {
+  const i = f.i, g = (a, b) => (a - b) * d > 0;
+  return (g(f.px, i.e200) ? 8 : 0) + (g(i.e20, i.e50) ? 6 : 0) + (g(i.e50, i.e200) ? 5 : 0) + (f.st.t === d ? 6 : 0);
+};
+
+function evaluate(F4, F1, c15) {
+  const M = frame(c15), px = M.px, a1 = F1.i.atr, a15 = M.i.atr, x = M.x;
+  const lv = levels(merge(F4.z.concat(F1.z), a1), px), ev = events(c15, lv.S.concat(lv.R), a15);
+
+  const sit = new Set(ev.map(e => e.k === 'fake' ? 'Nguy cơ phá vỡ giả'
+    : e.k === 'retest' ? `Retest thành công sau khi phá ${e.d > 0 ? 'lên' : 'xuống'}`
+    : e.k === 'break' ? (e.fresh ? 'Vừa breakout ' : 'Breakout chưa retest, hướng ') + (e.d > 0 ? 'lên' : 'xuống')
+    : e.d > 0 ? 'Đang bật từ hỗ trợ' : 'Bị từ chối tại kháng cự'));
+  const r8 = c15.slice(-8);
+  if (Math.max(...r8.map(k => k.h)) - Math.min(...r8.map(k => k.l)) <= 2.5 * a15) {
+    if (lv.r1 && lv.r1.lo - px < a1) sit.add('Tích lũy dưới kháng cự');
+    if (lv.s1 && px - lv.s1.hi < a1) sit.add('Tích lũy trên hỗ trợ');
+  }
+
+  const side = d => {
+    const a = F4.i, b = F1.i, m = M.i, g = (p, q) => (p - q) * d > 0, pro = [], con = [];
+    const has = k => ev.find(e => e.k === k && e.d === d);
+    const conf = g(x.c, x.o) && Math.abs(x.c - x.o) >= 0.5 * (x.h - x.l) && g(x.c, c15[c15.length - 2].c);
+    const t4 = trend4(F4, d);
+    const t1 = (F1.st.t === d ? 8 : 0) + (F1.st.ev?.d === d ? 6 : 0) + (g(px, b.e50) ? 3 : 0) + (g(b.e20, b.e50) ? 3 : 0);
+    const pull = g(b.e20, b.e50) && g(px, m.e20) && c15.slice(-3).some(k => ((d > 0 ? k.l : k.h) - m.e20) * d <= 0.2 * a15);
+    const rt = has('retest'), bo = has('bounce');
+    const [trig, tname] = rt ? [20, 'Retest thành công'] : bo ? [17, d > 0 ? 'Bật từ hỗ trợ' : 'Từ chối tại kháng cự']
+      : pull && conf ? [15, 'Pullback EMA20 có nến xác nhận'] : has('break') ? [11, 'Breakout chưa retest']
+      : conf ? [8, 'Chỉ có nến xác nhận'] : [3, 'Chưa có tín hiệu'];
+    const mom = (b.hist * d > 0 ? 3 : 0) + ((b.hist - b.histPrev) * d > 0 ? 2 : 0)
+      + ((d > 0 ? b.rsi > 50 && b.rsi < 70 : b.rsi < 50 && b.rsi > 30) ? 3 : 0)
+      + ((d > 0 ? m.rsi > 50 && m.rsi < 72 : m.rsi < 50 && m.rsi > 28) ? 2 : 0);
+    const di = i => i.adx >= 20 && g(i.pdi, i.mdi), atrp = 100 * a1 / px;
+    const adx = (di(a) ? 4 : 0) + (di(b) ? 3 : 0) + (atrp > 0.3 && atrp < 5 ? 3 : 0);
+    const vol = (g(x.c, x.o) ? (m.vr >= 1.2 ? 5 : m.vr >= 0.8 ? 2 : 0) : 0) + (b.vr >= 1 && g(F1.x.c, F1.x.o) ? 5 : 0);
+
+    const note = (ok, yes, no) => ok ? pro.push(yes) : con.push(no);
+    note(t4 >= 14, `4H ủng hộ (${t4}/25)`, `4H không ủng hộ (${t4}/25)`);
+    note(t1 >= 11, `Cấu trúc 1H ủng hộ (${F1.st.label})`, `Cấu trúc 1H yếu hoặc ngược (${F1.st.label})`);
+    note(trig >= 15 && conf, `15M: ${tname}`, `15M: ${tname}${conf ? '' : ', thiếu nến xác nhận'}`);
+    note(mom >= 7, 'RSI và MACD đồng thuận', 'Động lượng chưa đồng thuận');
+    note(adx >= 7, `ADX/ATR phù hợp (ADX 4H ${a.adx.toFixed(0)}, 1H ${b.adx.toFixed(0)})`, 'ADX yếu, DI ngược hoặc biến động bất thường');
+    note(vol >= 7, `Khối lượng xác nhận (15M ${m.vr.toFixed(1)}×)`, `Khối lượng yếu (15M ${m.vr.toFixed(1)}×)`);
+    if (d > 0 ? b.rsi > 75 : b.rsi < 25) con.push(`RSI 1H quá ${d > 0 ? 'mua' : 'bán'}`);
+
+    let pen = 0;
+    const hit = (n, t) => { pen += n; con.push(`${t} (−${n})`); };
+    const opp = d > 0 ? lv.r1 : lv.s1, room = opp ? (d > 0 ? opp.lo - px : px - opp.hi) : Infinity;
+    if (room < a1) hit(room < a1 / 2 ? 20 : 10, 'Giá sát vùng cản');
+    if (t4 >= 14 && F1.st.ev?.d === -d) hit(8, '1H phá cấu trúc ngược 4H');
+    if (has('fake')) hit(12, 'Nguy cơ phá vỡ giả');
+    if (ev.some(e => (e.k === 'bounce' || e.k === 'retest') && e.d === -d)) hit(8, '15M đang phản ứng ngược chiều');
+
+    // Kế hoạch: SL sau vùng cấu trúc + ATR; TP tại vùng cản thật, không tự đặt cho đẹp R:R
+    const base = (rt || bo)?.z || (d > 0 ? lv.s1 : lv.r1), live = trig >= 15 && conf;
+    let plan = null, why = 'Không có vùng cấu trúc để đặt điểm vào';
+    if (base) {
+      const entry = live ? px : d > 0 ? Math.min(px, base.hi) : Math.max(px, base.lo);
+      const sl = d > 0 ? Math.min(base.lo - 0.3 * a1, entry - 1.5 * a15) : Math.max(base.hi + 0.3 * a1, entry + 1.5 * a15);
+      const risk = (entry - sl) * d, tps = (d > 0 ? lv.R : lv.S).map(z => d > 0 ? z.lo : z.hi);
+      if (Math.abs(entry - px) > 3 * a1) why = 'Điểm vào cấu trúc quá xa giá';
+      else if (risk <= 0 || risk > 3 * a1) why = 'SL cấu trúc quá rộng';
+      else if (!tps.length || (tps[0] - entry) * d <= 0) why = 'Không có mục tiêu phía trước hoặc đang nằm trong vùng cản';
+      else {
+        const tp1 = tps[0], tp2 = tps.find(t => (t - tp1) * d > 0) ?? null;
+        const rr = t => t == null ? null : { g: (t - entry) * d / risk, n: ((t - entry) * d - COST * entry) / (risk + COST * entry) };
+        plan = { entry, sl, tp1, tp2, r1: rr(tp1), r2: rr(tp2), live };
+      }
+    }
+    if (!plan) hit(10, why);
+    else if (plan.r1.n < 1) hit(10, 'R:R ròng tới TP1 dưới 1');
+
+    const tech = Math.max(0, Math.min(95, t4 + t1 + trig + mom + adx + vol - pen));
+    const need = [];
+    if (!live) need.push('tín hiệu 15M (retest, bật, pullback) kèm nến xác nhận');
+    if (tech < 60) need.push('điểm kỹ thuật từ 60');
+    if (t4 < 11) need.push('4H bớt ngược chiều');
+    if (!plan) need.push('Entry/SL/TP hợp lệ');
+    else {
+      if (plan.r1.n < 1) need.push('R:R ròng TP1 từ 1');
+      if ((plan.r2 || plan.r1).n < 1.5) need.push('R:R ròng mục tiêu xa từ 1,5');
+    }
+    if (room < 0.8 * a1) need.push('giá cách vùng cản xa hơn');
+    const choch = F1.st.ev?.d === -d && F1.st.ev.name.startsWith('CHoCH');
+    const status = has('fake') || choch ? 'INVALID' : need.length ? 'WAIT' : 'READY';
+    return { d, tech, parts: { t4, t1, trig, mom, adx, vol, pen }, pro, con, plan, need, status, tname };
+  };
+
+  return { px, T: x.T, F4, F1, M, lv, sit: [...sit].join('; ') || 'Không có sự kiện đáng chú ý', L: side(1), S: side(-1) };
+}
+
+function auxScore(a, d) {
+  const pro = [], con = [];
+  let p = 0;
+  if (a.f) {
+    if (a.f.v * d <= 0.0001) { p += 2; pro.push('Funding không đông cùng phía'); }
+    else if (a.f.v * d > 0.0005) con.push('Funding đông cùng phía vị thế');
+  }
+  if (a.oi && a.oi.v > 0.02) { p += 1.5; pro.push('Open Interest tăng trong 24h'); }
+  if (a.tk) { if ((a.tk.v - 1) * d > 0) { p += 1.5; pro.push('Taker mua/bán ủng hộ'); } else con.push('Taker mua/bán ngược chiều'); }
+  return { p, pro, con };
+}
+
+// Một nến 15M của lệnh đang mở. SL luôn xét trước TP.
+function stepTrade(t, x, fund) {
+  const d = t.d, close = (p, q) => { t.pnl += q * d * (p - t.e) / t.e; t.left -= q; };
+  const at = p => ((d > 0 ? x.h : x.l) - p) * d >= 0;
+  if (((d > 0 ? x.l : x.h) - t.sl) * d <= 0) close(d > 0 ? Math.min(x.o, t.sl) : Math.max(x.o, t.sl), t.left);
+  else {
+    if (t.left === 1 && at(t.tp1)) close(t.tp1, t.tp2 ? 0.5 : 1);
+    if (t.left === 0.5 && at(t.tp2)) close(t.tp2, 0.5);
+    if (t.left && ++t.bars >= 192) close(x.c, t.left);
+  }
+  if (t.left) return false;
+  const fc = d * fund.filter(f => f.t > t.in && f.t <= x.T).reduce((s, f) => s + f.r, 0);
+  t.R = (t.pnl - COST - fc) / (Math.abs(t.e - t.sl) / t.e + COST);
+  return true;
+}
+
+async function backtest(c4, c1, c15, fund, tick) {
+  const out = [];
+  let i1 = 0, i4 = 0, k1, k4, F1, F4, t = null;
+  for (let i = 0; i < c15.length; i++) {
+    const x = c15[i];
+    while (i1 < c1.length && c1[i1].T <= x.T) i1++; // chỉ nến 1H/4H đã đóng tại thời điểm x
+    while (i4 < c4.length && c4[i4].T <= x.T) i4++;
+    if (tick && i % 200 === 0) await tick(i / c15.length);
+    if (t) { if (stepTrade(t, x, fund)) { out.push(t); t = null; } continue; }
+    if (i < W - 1 || i1 < W || i4 < W || i >= c15.length - 1) continue;
+    if (i1 !== k1) { F1 = frame(c1.slice(i1 - W, i1), '1H'); k1 = i1; }
+    if (i4 !== k4) { F4 = frame(c4.slice(i4 - W, i4), '4H'); k4 = i4; }
+    const r = evaluate(F4, F1, c15.slice(i - W + 1, i + 1));
+    const s = [r.L, r.S].filter(s => s.status === 'READY').sort((a, b) => b.tech - a.tech)[0];
+    if (!s) continue;
+    const p = s.plan, d = s.d, e = c15[i + 1].o; // vào ở giá mở nến kế tiếp
+    if ((e - p.sl) * d > 0 && (p.tp1 - e) * d > 0)
+      t = { d, e, sl: p.sl, tp1: p.tp1, tp2: p.tp2, in: c15[i + 1].t, left: 1, pnl: 0, bars: 0,
+        reg: F4.st.t > 0 ? '4H tăng' : F4.st.t < 0 ? '4H giảm' : '4H đi ngang' };
+  }
+  return out;
+}
+
+function stats(a) {
+  let eq = 0, peak = 0, dd = 0, gp = 0, gl = 0, w = 0;
+  for (const t of [...a].sort((x, y) => x.in - y.in)) {
+    eq += t.R; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq);
+    if (t.R > 0) { gp += t.R; w++; } else gl -= t.R;
+  }
+  const n = a.length;
+  return { n, win: n ? 100 * w / n : 0, pf: gl ? gp / gl : null, exp: n ? eq / n : 0, dd, net: eq };
+}
+
+if (typeof module !== 'undefined') module.exports = { W, last, frame, trend4, evaluate, auxScore, backtest, stats };
